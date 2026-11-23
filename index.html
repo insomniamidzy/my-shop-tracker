@@ -162,6 +162,10 @@
                     <option value="cancelled">🔴 只看已取消</option>
                 </select>
 
+                <label style="display: flex; align-items: center; gap: 5px; font-size: 14px; color: #0f766e; font-weight: 600; cursor: pointer; white-space: nowrap;" title="只顯示標記為「直接轉入B帳」的訂單">
+                    <input type="checkbox" id="directb-filter" onchange="renderOrders()" style="accent-color: #0d9488; width: 16px; height: 16px;"> 💠 只看直接轉B
+                </label>
+
                 <button onclick="exportToCSV()" class="btn-export">📥 匯出顯示資料</button>
                 <button onclick="openConfigModal()" class="btn-config" style="margin-left: auto;">⚙️ 設定</button>
             </div>
@@ -377,6 +381,10 @@
 
                 const currentStatus = order.status || 'pending';
                 const matchStatus = (statusFilter === 'all') || (currentStatus === statusFilter);
+
+                // 💠 直接轉B 篩選：勾選時只顯示 paid_to_b 的訂單
+                const dBBox = document.getElementById('directb-filter');
+                const directBOnly = !!(dBBox && dBBox.checked);
                 
                 let infoSearchStr = '';
                 if (order.account_info) {
@@ -400,7 +408,7 @@
                         matchDate = false;
                     }
                 }
-                return matchStatus && matchSearch && matchDate;
+                return matchStatus && matchSearch && matchDate && (!directBOnly || order.paid_to_b);
             });
 
             currentlyFilteredOrders.forEach(order => {
