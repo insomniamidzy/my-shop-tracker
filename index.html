@@ -270,6 +270,7 @@
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         let allOrdersData = [];
+        let directBOrderIds = new Set(); // 💠 直接轉B：paid_to_b=true 的訂單 id（欄位未建立時為空集合）
         let currentlyFilteredOrders = []; 
 
         let archivedPoints = 0;
@@ -326,7 +327,20 @@
                 return;
             }
 
-            allOrdersData = data; 
+            allOrdersData = data;
+
+            // ✨ 2026-11-23 💠 直接轉B：另外抓 paid_to_b=true 的訂單 id 再併回去。
+            //    欄位還沒在 Supabase 建立 (ALTER TABLE 未跑) 時這查詢會失敗 → 靜默視為都沒有，
+            //    主查詢刻意不select paid_to_b，避免欄位未建立時整頁訂單載入失敗。
+            try {
+                const { data: dBData, error: dBError } = await supabaseClient
+                    .from('orders').select('id').eq('paid_to_b', true);
+                if (!dBError && dBData) {
+                    directBOrderIds = new Set(dBData.map(r => r.id));
+                    allOrdersData.forEach(o => { o.paid_to_b = directBOrderIds.has(o.id); });
+                }
+            } catch (dBErr) { console.warn('paid_to_b 查詢失敗（欄位可能未建立）', dBErr); }
+
             renderOrders();       
         }
 
@@ -538,6 +552,7 @@
                         ${order.order_no ? `<a href="https://script.google.com/macros/s/AKfycbyBkdHaOLKtetFtUBctyx2cNaGFFPoh93SzhrvkghYshwi5gNs1PFe6YWUVL9Muk4_kbQ/exec?orderNo=${order.order_no}" target="_blank" rel="noopener noreferrer" class="btn-copy" style="display: block; text-align: center; text-decoration: none;">🔗 開啟上傳網址</a>` : ''}
                         ${order.order_no ? `<button class="btn-copy" style="display: block; text-align: center;" onclick="copyUploadLink('${order.order_no}', this)">📋 複製上傳說明</button>` : ''}
                         ${viewProofBtnHtml}
+                        <button class="btn-copy" style="display: block; text-align: center; font-size: 11px; ${order.paid_to_b ? 'background: #0d9488;' : 'background: #94a3b8;'}" onclick="togglePaidToB('${order.id}')">${order.paid_to_b ? '💠 直接轉B ✓' : '💠 標記直接轉B'}</button>
                     </div>
                 `;
 
@@ -562,6 +577,7 @@
                 tr.innerHTML = `
                     <td>
                         <strong>${order.order_no || '---'}</strong>
+                        ${order.paid_to_b ? `<br><span style="font-size: 11px; background: #ccfbf1; color: #0f766e; padding: 2px 4px; border-radius: 4px; font-weight: 700; display: inline-block; margin-top: 4px;">💠 直接轉B</span>` : ''}
                         ${order.master_order ? `<br><span style="font-size: 11px; background: #eee; padding: 2px 4px; border-radius: 4px; color: #666; display: inline-block; margin-top: 4px;">🔗 併入: ${order.master_order}</span>` : ''}
                     </td>
                     <td>${operatorBadge}</td>
@@ -770,6 +786,26 @@
                 
                 fetchOrders(); 
             }
+        }
+
+        // ✨ 2026-11-23 💠 直接轉B：客戶把錢直接轉進 B 帳的訂單打這個標記，
+        //    金流管控頁 (ledger.html) 會把這筆實收從 A 帳營收排除、獨立顯示
+        async function togglePaidToB(orderId) {
+            const order = allOrdersData.find(o => String(o.id) === String(orderId));
+            if (!order) return;
+            const newValue = !order.paid_to_b;
+            const msg = newValue
+                ? `確定要將訂單 ${order.order_no || '#' + orderId} 標記為「直接轉入B帳」嗎？\n標記後這筆實收 $${(parseInt(order.final_amount) || 0).toLocaleString()} 不會計入金流管控的 A 帳營收（已完成訂單才受影響）。`
+                : `確定要取消訂單 ${order.order_no || '#' + orderId} 的「直接轉B」標記嗎？\n取消後（若是已完成訂單）實收會回到 A 帳營收。`;
+            if (!confirm(msg)) return;
+            const { error } = await supabaseClient.from('orders').update({ paid_to_b: newValue }).eq('id', orderId);
+            if (error) {
+                alert('❌ 更新失敗：' + error.message + '\n（若錯誤訊息提到 column/schema，請先在 Supabase dashboard 執行：ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_to_b boolean DEFAULT false;）');
+                return;
+            }
+            order.paid_to_b = newValue;
+            if (newValue) directBOrderIds.add(order.id); else directBOrderIds.delete(order.id);
+            renderOrders();
         }
 
         async function updateOrderStatus(selectElement) {

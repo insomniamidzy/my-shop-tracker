@@ -424,6 +424,7 @@ create policy "Allow public access to ledger_records"
 
     let cloudLedgerRecords = [];
     let completedOrdersStats = { count: 0, totalRevenue: 0, totalConsumedPoints: 0, totalOrderCost: 0, deliveredCount: 0 };
+    let directBOrderIds = new Set(); // 💠 直接轉B：錢直接進 B 帳的訂單 id（欄位未建立時為空集合）
     let pendingDeductCount = 0; // ⏳ 待扣佇列：池子不足被登記、尚未補扣足的訂單數
     let ordersStatsLoaded = false; // 訂單統計是否已成功載入 (未載入前禁止盤點，避免把 [CONSUMED:0] 寫進 FIFO 基準)
     let ledgerRecordsLoaded = false; // 金流紀錄是否已載入 (未載入前禁止自動轉出掃描，避免重複記錄)
@@ -596,8 +597,18 @@ create policy "Allow public access to ledger_records"
                 if (!pageData || pageData.length < ORDER_PAGE) break;
             }
 
+            // ✨ 2026-11-23 💠 直接轉B：另外抓 paid_to_b=true 的訂單 id。
+            //    主查詢刻意不 select paid_to_b —— 欄位還沒建立 (ALTER TABLE 未跑) 時
+            //    這個查詢失敗就靜默視為都沒有，不影響頁面；主查詢則完全不會壞。
+            try {
+                const { data: dBData, error: dBError } = await supabaseClient
+                    .from('orders').select('id').eq('paid_to_b', true);
+                if (!dBError && dBData) directBOrderIds = new Set(dBData.map(r => r.id));
+            } catch (dBErr) { console.warn('paid_to_b 查詢失敗（欄位可能未建立）', dBErr); }
+
             if (!ordersErr && ordersData) {
                 let cCount = 0, cRev = 0, cPts = 0, cCost = 0, dCount = 0;
+                let cRevB = 0, cBCount = 0; // 💠 直接轉B：實收進 B 帳的訂單（金額與筆數）
                 const fallbackOrderPts = []; // ✨ 成本=0 的訂單 (舊資料)：先收集，renderAll 時用 FIFO 批次真實單價估算
                 orderDetailList = [];
                 ordersData.forEach(order => {
@@ -614,11 +625,13 @@ create policy "Allow public access to ledger_records"
                         // ✨ 只累加資料庫裡的真實成本 (GAS 整數滾動餘數法算出)；不再用 2080 常數硬估
                         if (dbCost > 0) cCost += dbCost;
                         else fallbackOrderPts.push(orderPts);
+                        const isDirectB = directBOrderIds.has(order.id); // 💠 直接轉B：這筆錢沒進 A 帳
                         if (order.status === 'completed') {
                             cCount++;
-                            cRev += (parseInt(order.final_amount) || 0);
+                            if (isDirectB) { cRevB += (parseInt(order.final_amount) || 0); cBCount++; }
+                            else cRev += (parseInt(order.final_amount) || 0);
                         } else {
-                            dCount++; // 已派發：點數已扣，但錢還沒入 A 帳
+                            dCount++; // 已派發：點數已扣，但錢還沒入帳
                         }
                         orderDetailList.push({
                             orderNo: order.order_no || ('#' + order.id),
@@ -627,6 +640,7 @@ create policy "Allow public access to ledger_records"
                             pts: orderPts,
                             amount: parseInt(order.final_amount) || 0,
                             completed: order.status === 'completed',
+                            directB: isDirectB,
                             date: new Date(dateStr).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })
                         });
                     }
@@ -634,6 +648,7 @@ create policy "Allow public access to ledger_records"
                 completedOrdersStats = {
                     count: cCount, totalRevenue: cRev, totalConsumedPoints: cPts,
                     totalOrderCost: cCost, deliveredCount: dCount,
+                    totalRevenueB: cRevB, directBCount: cBCount, // 💠 直接轉B（已完成的）
                     dbCostSum: cCost,
                     fallbackPts: [...fallbackOrderPts].reverse() // 轉成由舊到新，符合 FIFO 消耗順序
                 };
@@ -992,8 +1007,11 @@ create policy "Allow public access to ledger_records"
 
         const dCount = completedOrdersStats.deliveredCount || 0;
         const qTail = pendingDeductCount > 0 ? `・⏳ 待扣 ${pendingDeductCount} 筆` : '';
+        const bTail = (completedOrdersStats.directBCount > 0)
+            ? `・💠 直接轉B ${completedOrdersStats.directBCount} 筆 $${(completedOrdersStats.totalRevenueB || 0).toLocaleString()}`
+            : '';
         document.getElementById('auto-order-summary-pill').textContent =
-            `${cutoffDate.slice(5)}起 已完成 ${completedOrdersStats.count} 筆・已派發 ${dCount} 筆 (實收 $${completedOrdersStats.totalRevenue.toLocaleString()} / 消耗 ${consumedPts.toLocaleString()} 點)${qTail}`;
+            `${cutoffDate.slice(5)}起 已完成 ${completedOrdersStats.count} 筆・已派發 ${dCount} 筆 (實收 $${completedOrdersStats.totalRevenue.toLocaleString()} / 消耗 ${consumedPts.toLocaleString()} 點)${bTail}${qTail}`;
 
         renderTable();
     }
@@ -1029,7 +1047,7 @@ create policy "Allow public access to ledger_records"
                 <td class="py-2.5 px-3 text-xs text-emerald-700 font-bold">帳戶 A 入帳</td>
                 <td class="py-2.5 px-3 text-xs text-rose-600 font-bold">-${completedOrdersStats.totalConsumedPoints.toLocaleString()} 點</td>
                 <td class="py-2.5 px-3 text-xs text-gray-500">系統自動</td>
-                <td class="py-2.5 px-3 text-xs text-gray-600">已派發即扣點，完成後實收才入 A 帳</td>
+                <td class="py-2.5 px-3 text-xs text-gray-600">已派發即扣點，完成後實收才入 A 帳${completedOrdersStats.directBCount > 0 ? `<span class="text-teal-600 font-bold">（💠 另有 ${completedOrdersStats.directBCount} 筆直接轉B 不入A）</span>` : ''}</td>
                 <td class="py-2.5 px-3 text-right font-extrabold text-emerald-700">+$${completedOrdersStats.totalRevenue.toLocaleString()}</td>
                 <td class="py-2.5 px-3 text-center text-xs text-gray-400">自動</td>
             `;
@@ -1044,7 +1062,7 @@ create policy "Allow public access to ledger_records"
                     <td class="py-1.5 px-2 text-xs text-gray-700 font-mono">${esc(o.orderNo)}</td>
                     <td class="py-1.5 px-2 text-xs text-gray-700">${esc(o.nickname)}</td>
                     <td class="py-1.5 px-2 text-xs text-gray-700">${esc(o.itemName)}</td>
-                    <td class="py-1.5 px-2 text-xs">${o.completed ? '<span class="text-emerald-600 font-bold">✅ 已完成</span>' : '<span class="text-amber-600 font-bold">🚚 已派發</span>'}</td>
+                    <td class="py-1.5 px-2 text-xs">${o.completed ? `<span class="text-emerald-600 font-bold">✅ 已完成${o.directB ? ' <span class="text-teal-600">💠轉B</span>' : ''}</span>` : '<span class="text-amber-600 font-bold">🚚 已派發</span>'}</td>
                     <td class="py-1.5 px-2 text-xs text-rose-500 text-right">-${o.pts.toLocaleString()} 點</td>
                     <td class="py-1.5 px-2 text-xs text-right font-bold ${o.completed ? 'text-emerald-700' : 'text-gray-400'}">${o.completed ? '+$' + o.amount.toLocaleString() : '未入帳'}</td>
                 </tr>`).join('');
