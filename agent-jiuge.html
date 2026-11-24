@@ -440,8 +440,13 @@
             if (!confirm(`確定改為「${statusText}」嗎？`)) { loadJiugeOrders(); return; }
 
             const updatePayload = { status: newStatus };
-            if (newStatus === 'completed') updatePayload.completed_at = new Date().toISOString();
-            else updatePayload.completed_at = null;
+            // ✨ delivered 也蓋「扣點時間」戳（對帳用）；先抓 DB 現值，已有時間戳不覆蓋
+            if (newStatus === 'completed' || newStatus === 'delivered') {
+                const { data: freshTs } = await supabaseClient.from('orders').select('completed_at').eq('id', orderId).single();
+                if (freshTs && !freshTs.completed_at) updatePayload.completed_at = new Date().toISOString();
+            } else {
+                updatePayload.completed_at = null;
+            }
 
             const { error } = await supabaseClient.from('orders').update(updatePayload).eq('id', orderId);
             if (error) {
