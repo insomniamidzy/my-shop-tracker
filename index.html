@@ -181,9 +181,9 @@
             <div class="dash-grid">
                 <!-- 左欄：常規點數與訂單數 -->
                 <div class="dash-col">
-                    <div class="dash-item"><span>759 點數：</span> <span class="dash-val" id="stat-759">0 單</span></div>
-                    <div class="dash-item"><span>203 點數：</span> <span class="dash-val" id="stat-203">0 單</span></div>
-                    <div class="dash-item"><span>60 點數 (贈品)：</span> <span class="dash-val" id="stat-60">0 單</span></div>
+                    <div class="dash-item"><span>759 點數：</span> <span class="dash-val" id="stat-759">0 單位</span></div>
+                    <div class="dash-item"><span>203 點數：</span> <span class="dash-val" id="stat-203">0 單位</span></div>
+                    <div class="dash-item"><span>60 點數 (含贈品)：</span> <span class="dash-val" id="stat-60">0 單位</span></div>
                     <div style="border-top: 1px dotted #ccc; margin: 4px 0;"></div>
                     <div class="dash-item"><span>✅ 已完成總量：</span> <span class="dash-val" id="stat-count" style="color: #1e7e34;">0 筆</span></div>
                 </div>
@@ -215,14 +215,12 @@
                     <div class="dash-item">
                         <span>✨ 總花費點數：</span> <span class="dash-val points-text" id="stat-points">0 點</span>
                     </div>
-                    <!-- 👇 新增總成本與總毛利顯示列 -->
                     <div class="dash-item">
                         <span>📦 總成本：</span> <span class="dash-val" id="stat-cost" style="color: #856404;">$0</span>
                     </div>
                     <div class="dash-item">
                         <span>📈 總毛利：</span> <span class="dash-val" id="stat-profit" style="color: #1e7e34;">$0</span>
                     </div>
-                    <!-- 👆 新增結束 -->
                     <div class="dash-total">
                         <span>💰 總實收：</span> <span id="stat-amount">$0</span>
                     </div>
@@ -333,9 +331,6 @@
 
             allOrdersData = data;
 
-            // ✨ 2026-11-23 💠 直接轉B：另外抓 paid_to_b=true 的訂單 id 再併回去。
-            //    欄位還沒在 Supabase 建立 (ALTER TABLE 未跑) 時這查詢會失敗 → 靜默視為都沒有，
-            //    主查詢刻意不select paid_to_b，避免欄位未建立時整頁訂單載入失敗。
             try {
                 const { data: dBData, error: dBError } = await supabaseClient
                     .from('orders').select('id').eq('paid_to_b', true);
@@ -365,7 +360,6 @@
             let totalCompletedAmount = 0;
             let totalCompletedCost = 0;
 
-            // ✨ 1. 宣告用來累積各個業務經手單淨利的變數
             let jiuGeTotalProfit = 0;
             let molinTotalProfit = 0;
             let sherroTotalProfit = 0;
@@ -382,7 +376,6 @@
                 const currentStatus = order.status || 'pending';
                 const matchStatus = (statusFilter === 'all') || (currentStatus === statusFilter);
 
-                // 💠 直接轉B 篩選：勾選時只顯示 paid_to_b 的訂單
                 const dBBox = document.getElementById('directb-filter');
                 const directBOnly = !!(dBBox && dBBox.checked);
                 
@@ -420,7 +413,6 @@
                     totalCompletedCost += (parseInt(order.cost) || 0);
                     count60 += (parseInt(order.extra_gifts) || 0);
 
-                    // ✨ 2. 計算該筆訂單的淨利，並依照 operator 歸類累加到對應的夥伴身上
                     const orderProfit = (parseInt(order.final_amount) || 0) - (parseInt(order.cost) || 0);
                     if (order.operator === '九歌') {
                         jiuGeTotalProfit += orderProfit;
@@ -431,7 +423,7 @@
                     }
 
                     const itemName = order.item_name || '';
-                    const items = itemName.split(' + ').map(i => i.trim());
+                    const items = itemName.split('+').map(i => i.trim());
                     
                     const eventPointsMap = {
                         "八週年特惠禮包 (956回聲+5精華)": 1220,
@@ -467,8 +459,10 @@
                                 const baseEcho = parseInt(echoMatch[1]);
                                 if (baseEcho % 759 === 0) {
                                     count759 += (baseEcho / 759) * qty;
-                                }else if (baseEcho === 203) {
+                                } else if (baseEcho === 203) {
                                     count203 += qty;
+                                } else if (baseEcho % 60 === 0) {
+                                    count60 += (baseEcho / 60) * qty;
                                 }
                             }
                         }
@@ -613,7 +607,7 @@
 
             document.getElementById('orders-table').style.display = 'table';
 
-            const basePoints = (count759 * 1220)+ (count203 * 370) + (count60 * 120) + eventPoints;
+            const basePoints = (count759 * 1220) + (count203 * 370) + (count60 * 120) + eventPoints;
             const totalOffset = archivedPoints + manualOffset;
             const trueTotalPoints = basePoints + totalOffset;
 
@@ -628,27 +622,21 @@
             document.getElementById('stat-203').innerText = count203 + ' 單位';
             document.getElementById('stat-60').innerText = count60 + ' 單位';
             
-            // ✨ 3. 計算總淨利與各個合作夥伴的分潤
             const totalCompletedProfit = totalCompletedAmount - totalCompletedCost;
             let netProfit = totalCompletedProfit;
 
-            // 用剛剛累積出來的真實淨利乘以對應比例
-            let jiuGeShare = jiuGeTotalProfit * 0.40;   // 九歌 4 成
-            let molinShare = molinTotalProfit * 0.40;   // Molin 4 成
-            let sherroShare = sherroTotalProfit * 0.35; // Sherro 3.5 成
+            let jiuGeShare = jiuGeTotalProfit * 0.40;
+            let molinShare = molinTotalProfit * 0.40;
+            let sherroShare = sherroTotalProfit * 0.35;
 
             let totalOtherShare = jiuGeShare + molinShare + sherroShare;
-
-            // 4. 扣掉其他夥伴後，剩下由四人按比例拆帳的「剩餘淨利」
             let remainingProfitForCore = netProfit - totalOtherShare;
 
-            // 5. 四位核心夥伴的分潤金額計算 (以晨 33%、葉子 32%、牧宣 17.5%、沐恩 17.5%)
             let yiChenProfit = remainingProfitForCore * 0.33;
             let yeZiProfit = remainingProfitForCore * 0.32;
             let muXuanProfit = remainingProfitForCore * 0.175;
             let muEnProfit = remainingProfitForCore * 0.175;
 
-            // 6. 將計算好的分潤金額填入網頁 HTML 介面上
             document.getElementById('profit-yichen').innerText = '$' + Math.round(yiChenProfit).toLocaleString();
             document.getElementById('profit-yezi').innerText = '$' + Math.round(yeZiProfit).toLocaleString();
             document.getElementById('profit-muxuan').innerText = '$' + Math.round(muXuanProfit).toLocaleString();
@@ -677,7 +665,6 @@
             document.getElementById('stats-dashboard').style.display = 'block';
         }
 
-        // ✨ 匯出用：把 ISO 時間轉成台灣時間（篩選器的日期本來就以此為準，兩邊一致）
         function fmtTaipei(iso) {
             if (!iso) return '---';
             const d = new Date(iso);
@@ -804,8 +791,6 @@
             }
         }
 
-        // ✨ 2026-11-23 💠 直接轉B：客戶把錢直接轉進 B 帳的訂單打這個標記，
-        //    金流管控頁 (ledger.html) 會把這筆實收從 A 帳營收排除、獨立顯示
         async function togglePaidToB(orderId) {
             const order = allOrdersData.find(o => String(o.id) === String(orderId));
             if (!order) return;
@@ -838,7 +823,6 @@
 
             const updatePayload = { status: newStatus };
 
-            // ✨ delivered 也蓋「扣點時間」戳（對帳用）；先抓 DB 現值，已有時間戳不覆蓋，保留第一次扣點時間
             if (newStatus === 'completed' || newStatus === 'delivered') {
                 const { data: freshTs } = await supabaseClient.from('orders').select('completed_at').eq('id', orderId).single();
                 if (freshTs && !freshTs.completed_at) updatePayload.completed_at = new Date().toISOString();
@@ -924,7 +908,6 @@
                 const GAS_URL = 'https://script.google.com/macros/s/AKfycbzpo2NDhA91p09X_oRQeYJHzC6oZde--QIirxEXVmNC69uBfrr1WE8B0Y0iUhq3KHUt/exec'; 
 
                 if (newStatus === 'delivered') {
-                    // ✨ 通知牧宣：葉子已切換為「已派發」，請確認後改成「已完成」入 A 帳
                     fetch(GAS_URL, {
                         method: 'POST',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -951,7 +934,6 @@
                                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                                 body: JSON.stringify({ type: 'deduct_points', orderId: currentOrder.id, requiredPoints: requiredPts })
                             }).then(r => r.json()).then(d => {
-                                // ✨ 池子不足時後端不部分扣，改登記待扣佇列，補池後 5 分鐘內自動扣足
                                 if (d && d.queued) {
                                     alert(`⏳ N卡池剩餘 ${d.poolPts} 點，此單應扣 ${d.requiredPoints} 點。\n已登記「待扣佇列」，補池後會自動扣足，訂單流程不受影響。`);
                                 }
@@ -960,7 +942,6 @@
                     }
                 }
                 else if (newStatus === 'completed') {
-                    // 🔒 加固：直接切到「已完成」的單也要扣點（補上跳過「已派發」漏扣的單，例如 1905）
                     if (currentCost > 0) {
                         console.log('🔒 系統攔截：此單已扣過點數與成本，跳過重複扣款。');
                     } else {
@@ -971,7 +952,6 @@
                                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                                 body: JSON.stringify({ type: 'deduct_points', orderId: currentOrder.id, requiredPoints: requiredPts })
                             }).then(r => r.json()).then(d => {
-                                // ✨ 池子不足時後端不部分扣，改登記待扣佇列，補池後 5 分鐘內自動扣足
                                 if (d && d.queued) {
                                     alert(`⏳ N卡池剩餘 ${d.poolPts} 點，此單應扣 ${d.requiredPoints} 點。\n已登記「待扣佇列」，補池後會自動扣足，訂單流程不受影響。`);
                                 }
@@ -993,7 +973,6 @@
             fetchOrders();
         }
 
-        // ✨ 複製「上傳連結+指導語」：給客人的一份完整訊息，貼到 LINE/IG 就能用
         function copyUploadLink(orderNo, btnElement) {
             const uploadUrl = `https://script.google.com/macros/s/AKfycbyBkdHaOLKtetFtUBctyx2cNaGFFPoh93SzhrvkghYshwi5gNs1PFe6YWUVL9Muk4_kbQ/exec?orderNo=${orderNo}`;
             const textToCopy = `📸 付款截圖上傳步驟\n\n` +
@@ -1045,8 +1024,8 @@
                         else if (echoAmount === 203) {
                             pts += 370 * qty;
                         }
-                        else if (echoAmount === 60) {
-                            pts += 120 * qty;
+                        else if (echoAmount % 60 === 0) {
+                            pts += (echoAmount / 60) * 120 * qty;
                         }
                     }
                 }
