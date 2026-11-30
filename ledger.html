@@ -146,7 +146,6 @@
                 <div id="card-inv-val" class="text-3xl font-extrabold text-purple-700">$0</div>
                 <span id="card-inv-pts" class="text-xs font-bold text-purple-600 bg-purple-50 px-2 py-0.5 rounded">總庫存 0 點</span>
             </div>
-            <!-- 倉庫開卡/未開卡明細 (依每次下單真實成本 FIFO 依序扣除) -->
             <div id="warehouse-detail-box" class="mt-2 pt-2 border-t border-gray-100 text-[11px] text-gray-600 space-y-1">
                 <div class="flex justify-between">
                     <span>🗃️ 未開卡 (E欄庫存/空白)：</span>
@@ -172,7 +171,7 @@
         </div>
     </div>
 
-    <!-- 2. 老闆進貨 / 轉帳整合登記區 (結合 index2.html 寫入 Google Sheet 功能) -->
+    <!-- 2. 老闆進貨 / 轉帳整合登記區 -->
     <div class="apple-card p-5 mb-6 border-l-4 border-l-[#28a745]">
         <div class="flex flex-wrap justify-between items-center mb-3 gap-2">
             <h3 class="text-sm font-extrabold text-gray-800 flex items-center gap-2">
@@ -204,7 +203,6 @@
                 </select>
             </div>
 
-            <!-- 當選擇「買點卡入庫」時顯示：單張成本 + 購買張數 (完全對應 index2.html) -->
             <div id="card-price-box" class="sm:col-span-2">
                 <label class="block text-xs font-bold text-purple-700 mb-1">序號成本 (元/張)</label>
                 <input type="number" id="buy-card-price" value="2085" min="1" oninput="recalcCardPurchase()" class="apple-input w-full font-bold text-purple-800 bg-purple-50">
@@ -271,7 +269,7 @@
                     11/16起已完成訂單：0 筆
                 </span>
             </div>
-            <button onclick="fetchAllCloudData()" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-lg">
+            <button onclick="fetchAllCloudData(true)" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-lg">
                 🔄 重新整理
             </button>
         </div>
@@ -408,12 +406,10 @@ create policy "Allow public access to ledger_records"
 </div>
 
 <script>
-    // 1. Supabase 設定
     const SUPABASE_URL = 'https://sizlxeoconbuxkyrtnqd.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpemx4ZW9jb25idXhreXJ0bnFkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NTg4OTgsImV4cCI6MjA5NDMzNDg5OH0.Lu6f3HgJ_wsM-pLhK0j3tNbK7hu_1E19rj63iVn0qqI';
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    // 2. 整合自 index2.html 的 N卡序號倉庫 GAS 網址
     const WAREHOUSE_GAS_URL = 'https://script.google.com/macros/s/AKfycbzpo2NDhA91p09X_oRQeYJHzC6oZde--QIirxEXVmNC69uBfrr1WE8B0Y0iUhq3KHUt/exec';
 
     const POINTS_PER_CARD = 10200;
@@ -424,18 +420,19 @@ create policy "Allow public access to ledger_records"
 
     let cloudLedgerRecords = [];
     let completedOrdersStats = { count: 0, totalRevenue: 0, totalConsumedPoints: 0, totalOrderCost: 0, deliveredCount: 0 };
-    let directBOrderIds = new Set(); // 💠 直接轉B：錢直接進 B 帳的訂單 id（欄位未建立時為空集合）
-    let directBDetailsOpen = false; // 💠 直接轉B 彙整列的展開狀態
+    let directBOrderIds = new Set();
+    let directBDetailsOpen = false;
     function toggleDirectBDetails() {
         directBDetailsOpen = !directBDetailsOpen;
         renderTable();
     }
-    let pendingDeductCount = 0; // ⏳ 待扣佇列：池子不足被登記、尚未補扣足的訂單數
-    let ordersStatsLoaded = false; // 訂單統計是否已成功載入 (未載入前禁止盤點，避免把 [CONSUMED:0] 寫進 FIFO 基準)
-    let ledgerRecordsLoaded = false; // 金流紀錄是否已載入 (未載入前禁止自動轉出掃描，避免重複記錄)
-    let ledgerFromCloud = false; // ⚠️ 最後一次載入是否真的來自雲端（fallback 到 localStorage 時為 false → 禁止自動轉出掃描）
-    let orderDetailList = [];      // 每筆訂單明細 (供流水帳彙整列點開查看)
-    let orderDetailsOpen = false;  // 明細展開狀態
+    let pendingDeductCount = 0;
+    let ordersStatsLoaded = false;
+    let ledgerRecordsLoaded = false;
+    let ledgerFromCloud = false;
+    let orderDetailList = [];
+    let orderDetailsOpen = false;
+    let isHoveringDetailScroll = false; // 滑鼠停留在明細框內時，暫停背景重繪避免打斷閱讀
     let warehouseStats = {
         connected: false,
         unopenedSelfCards: 0,
@@ -460,12 +457,12 @@ create policy "Allow public access to ledger_records"
         document.getElementById('tx-date').value = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
 
         handleTxTypeChange();
-        fetchAllCloudData();
+        fetchAllCloudData(true);
         fetchWarehouseStats(false);
 
         setInterval(() => {
-            if (!document.hidden) {
-                fetchAllCloudData();
+            if (!document.hidden && !isHoveringDetailScroll) {
+                fetchAllCloudData(false);
                 fetchWarehouseStats(false);
             }
         }, 15000);
@@ -474,7 +471,7 @@ create policy "Allow public access to ledger_records"
     function updateCutoffDate() {
         cutoffDate = document.getElementById('CutoffDateInput').value || '2026-11-16';
         localStorage.setItem('studio_cutoff_date', cutoffDate);
-        fetchAllCloudData();
+        fetchAllCloudData(true);
         fetchWarehouseStats(false);
     }
 
@@ -484,7 +481,6 @@ create policy "Allow public access to ledger_records"
         renderAll();
     }
 
-    // 切換動作類型時，動態顯示/隱藏「序號成本」與「購買張數」
     function handleTxTypeChange() {
         const type = document.getElementById('tx-type').value;
         const priceBox = document.getElementById('card-price-box');
@@ -512,7 +508,6 @@ create policy "Allow public access to ledger_records"
                 ptsLabel.textContent = '每張點數 (預設 10200)';
                 btnSubmit.textContent = '📦 確認庫存轉出 (不影響帳戶餘額)';
             } else {
-                // 🎁 老闆贈送：以「份」計算，1 份 = 60回聲 = 扣池 120 點，非現金、不掛訂單
                 priceBox.classList.add('hidden');
                 syncLabel.classList.add('hidden');
                 qtyLabel.textContent = '贈送份數 (1份=60回聲)';
@@ -539,7 +534,6 @@ create policy "Allow public access to ledger_records"
         const ptsPerCard = parseInt(document.getElementById('buy-card-pts').value) || POINTS_PER_CARD;
         const txType = document.getElementById('tx-type').value;
         if (txType === 'boss_gift') {
-            // 🎁 贈送：金額帶「估值參考」(以最新單價概算，實際估值下降以 FIFO 佇列為準)
             const estVal = Math.round(qty * ptsPerCard / POINTS_PER_CARD * 2085);
             document.getElementById('tx-amount').value = estVal;
             document.getElementById('tx-note').value = `老闆贈送 ${qty} 份 (每份 ${ptsPerCard.toLocaleString()} 點，共 ${(qty * ptsPerCard).toLocaleString()} 點) — 只扣庫存價值，不掛訂單、不影響A/B帳`;
@@ -552,12 +546,10 @@ create policy "Allow public access to ledger_records"
             : `老闆進貨 ${qty} 張 N卡 ($${price}/張・每張 ${ptsPerCard.toLocaleString()} 點，共 ${(qty * ptsPerCard).toLocaleString()} 點)`;
     }
 
-    // 讀取進貨表單的每張點數 (未填或亂填一律回到預設 10200)
     function getBuyCardPtsPerCard() {
         return parseInt(document.getElementById('buy-card-pts').value) || POINTS_PER_CARD;
     }
 
-    // 從 Google Sheet「N卡序號倉庫」檢查 E 欄狀態 (未開卡 vs 已出貨自用卡，完全不看 I 欄)
     async function fetchWarehouseStats(showNotification) {
         try {
             const res = await fetch(`${WAREHOUSE_GAS_URL}?action=stats&since=${encodeURIComponent(cutoffDate)}&t=${Date.now()}`);
@@ -569,26 +561,22 @@ create policy "Allow public access to ledger_records"
                     unopenedCostTotal: Number(data.unopenedCostTotal) || 0,
                     openedSelfCards: Number(data.openedSelfCards) || 0,
                     openedCostTotal: Number(data.openedCostTotal) || 0,
-                    stockoutCards: data.stockoutCards || [] // ✨ G欄已標代抽/下游的卡 (舊版 GAS 沒這欄 = 空陣列)
+                    stockoutCards: data.stockoutCards || []
                 };
                 if (showNotification) showToast('✅ 已同步 N卡倉庫最新「未開卡」與「已開自用卡」張數！');
                 renderAll();
-                autoSyncStockOuts(); // ✨ 掃描倉庫：新標記的代抽/下游卡自動記庫存轉出
+                autoSyncStockOuts();
                 return;
             }
         } catch (err) {
-            // 若 GAS 尚未更新，自動退回以本頁進貨紀錄計算
         }
         if (showNotification) {
             openGasModal();
         }
     }
 
-    // 讀取 Supabase 訂單與金流紀錄
-    async function fetchAllCloudData() {
+    async function fetchAllCloudData(forceRender = true) {
         try {
-            // 1. 讀取訂單：已派發(delivered)先扣點、已完成(completed)才入 A 帳 (點數只扣一次不重複)
-            //    ✨ Supabase 預設單次查詢上限 1000 筆，訂單已超過 1700 筆，必須分頁抓完
             let ordersData = [], ordersErr = null;
             const ORDER_PAGE = 1000;
             for (let from = 0; ; from += ORDER_PAGE) {
@@ -603,9 +591,6 @@ create policy "Allow public access to ledger_records"
                 if (!pageData || pageData.length < ORDER_PAGE) break;
             }
 
-            // ✨ 2026-11-23 💠 直接轉B：另外抓 paid_to_b=true 的訂單 id。
-            //    主查詢刻意不 select paid_to_b —— 欄位還沒建立 (ALTER TABLE 未跑) 時
-            //    這個查詢失敗就靜默視為都沒有，不影響頁面；主查詢則完全不會壞。
             try {
                 const { data: dBData, error: dBError } = await supabaseClient
                     .from('orders').select('id').eq('paid_to_b', true);
@@ -614,8 +599,8 @@ create policy "Allow public access to ledger_records"
 
             if (!ordersErr && ordersData) {
                 let cCount = 0, cRev = 0, cPts = 0, cCost = 0, dCount = 0;
-                let cRevB = 0, cBCount = 0; // 💠 直接轉B：實收進 B 帳的訂單（金額與筆數）
-                const fallbackOrderPts = []; // ✨ 成本=0 的訂單 (舊資料)：先收集，renderAll 時用 FIFO 批次真實單價估算
+                let cRevB = 0, cBCount = 0;
+                const fallbackOrderPts = [];
                 orderDetailList = [];
                 ordersData.forEach(order => {
                     const dateStr = order.completed_at || order.created_at;
@@ -628,16 +613,15 @@ create policy "Allow public access to ledger_records"
                         const orderPts = calculateOrderPoints(order.item_name, order.extra_gifts);
                         cPts += orderPts;
                         const dbCost = parseInt(order.cost) || 0;
-                        // ✨ 只累加資料庫裡的真實成本 (GAS 整數滾動餘數法算出)；不再用 2080 常數硬估
                         if (dbCost > 0) cCost += dbCost;
                         else fallbackOrderPts.push(orderPts);
-                        const isDirectB = directBOrderIds.has(order.id); // 💠 直接轉B：這筆錢沒進 A 帳
+                        const isDirectB = directBOrderIds.has(order.id);
                         if (order.status === 'completed') {
                             cCount++;
                             if (isDirectB) { cRevB += (parseInt(order.final_amount) || 0); cBCount++; }
                             else cRev += (parseInt(order.final_amount) || 0);
                         } else {
-                            dCount++; // 已派發：點數已扣，但錢還沒入帳
+                            dCount++;
                         }
                         orderDetailList.push({
                             orderNo: order.order_no || ('#' + order.id),
@@ -654,15 +638,13 @@ create policy "Allow public access to ledger_records"
                 completedOrdersStats = {
                     count: cCount, totalRevenue: cRev, totalConsumedPoints: cPts,
                     totalOrderCost: cCost, deliveredCount: dCount,
-                    totalRevenueB: cRevB, directBCount: cBCount, // 💠 直接轉B（已完成的）
+                    totalRevenueB: cRevB, directBCount: cBCount,
                     dbCostSum: cCost,
-                    fallbackPts: [...fallbackOrderPts].reverse() // 轉成由舊到新，符合 FIFO 消耗順序
+                    fallbackPts: [...fallbackOrderPts].reverse()
                 };
                 ordersStatsLoaded = true;
             }
 
-            // 1.5 ⏳ 待扣佇列筆數：池子不足被登記、還沒扣足的訂單（補池後 GAS 每 5 分鐘自動扣）
-            //      required_points 欄位還沒建立時這查詢會失敗 → 靜默視為 0，不影響頁面
             try {
                 const { count: qCount } = await supabaseClient.from('orders')
                     .select('id', { count: 'exact', head: true })
@@ -674,7 +656,6 @@ create policy "Allow public access to ledger_records"
                 pendingDeductCount = 0;
             }
 
-            // 2. 讀取金流表 ledger_records
             const { data: ledgerData, error: ledgerErr } = await supabaseClient
                 .from('ledger_records')
                 .select('*')
@@ -686,7 +667,7 @@ create policy "Allow public access to ledger_records"
                 document.getElementById('db-warning-banner').classList.remove('hidden');
                 const localBackup = JSON.parse(localStorage.getItem('studio_ledger_fallback') || '[]');
                 cloudLedgerRecords = localBackup.filter(r => r.tx_date >= cutoffDate);
-                ledgerFromCloud = false; // ⚠️ 2026-11-23：抓不到雲端紀錄時，自動轉出掃描必須跳過（去重比對不可信，會整批重記）
+                ledgerFromCloud = false;
             } else {
                 document.getElementById('db-warning-banner').classList.add('hidden');
                 cloudLedgerRecords = ledgerData || [];
@@ -696,23 +677,21 @@ create policy "Allow public access to ledger_records"
             const nowStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             document.getElementById('sync-status-text').textContent = `最後同步：${nowStr}`;
             ledgerRecordsLoaded = true;
-            renderAll();
-            autoSyncStockOuts(); // ✨ 金流紀錄載入後再掃一次，避免倉庫先回來、紀錄還沒到的空窗
+            if (forceRender || !isHoveringDetailScroll) {
+                renderAll();
+            }
+            autoSyncStockOuts();
         } catch (err) {
             console.error(err);
         }
     }
 
-    // ✨ 倉庫自動監測：G欄被標成「代抽/下游廠商」的卡 → 自動補記庫存轉出（非現金，只扣庫存估值）
-    //    以備註 [CARD:卡號] 比對已記錄過的卡（一張都不重複），同用途+同單價的卡收斂成一筆
     let autoSyncStockOutsInFlight = false;
     async function autoSyncStockOuts() {
         if (autoSyncStockOutsInFlight) return;
-        if (!ledgerRecordsLoaded) return; // 紀錄還沒載入完不掃，否則會把全部卡都當成新的
-        // ⚠️ 2026-11-23 新增：雲端紀錄抓取失敗（fallback 到 localStorage/空清單）時絕不掃描——
-        //    去重集合會缺卡（甚至全空），61 張已記錄的卡會被整批重記（當天實際發生過：重複 6 筆 -622,200 點）
+        if (!ledgerRecordsLoaded) return;
         if (!ledgerFromCloud) { console.warn('⛔ 金流紀錄非來自雲端，跳過自動轉出掃描以防重複記錄'); return; }
-        if (!warehouseStats.connected || !warehouseStats.stockoutCards) return; // 舊版 GAS 沒回報 → 跳過
+        if (!warehouseStats.connected || !warehouseStats.stockoutCards) return;
         if (!warehouseStats.stockoutCards.length) return;
         autoSyncStockOutsInFlight = true;
         try {
@@ -727,7 +706,6 @@ create policy "Allow public access to ledger_records"
             const pending = warehouseStats.stockoutCards.filter(c => c.cardId && !already.has(String(c.cardId)));
             if (pending.length === 0) return;
             const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
-            // 依「用途+單價」分組收斂，一批只寫一筆，卡號全列在備註 [CARD:xx] 供日後比對
             const groupMap = {};
             pending.forEach(c => {
                 const price = Math.round(c.price) || 0;
@@ -749,7 +727,7 @@ create policy "Allow public access to ledger_records"
             const { error } = await supabaseClient.from('ledger_records').insert(rows);
             if (error) throw error;
             showToast(`📦 倉庫掃描：新偵測到 ${pending.length} 張「代抽/下游」卡，已收斂成 ${rows.length} 筆庫存轉出`);
-            await fetchAllCloudData(); // 重新載入，讓總資產與庫存即時反映
+            await fetchAllCloudData(true);
         } catch (err) {
             console.warn('自動庫存轉出失敗:', err);
         } finally {
@@ -795,16 +773,14 @@ create policy "Allow public access to ledger_records"
         let manualInB = 0, buyCardsCost = 0, withdrawB = 0;
         let totalAddedPoints = 0, totalBoughtCards = 0;
         let manualUnopenedAdjust = 0;
-        let totalStockOutPts = 0; // 代抽/下游轉出的點數 (已離開自用庫存池)
-        let totalBossGiftPts = 0; // 🎁 老闆贈送扣掉的點數 (送給客戶，無訂單對應)
+        let totalStockOutPts = 0;
+        let totalBossGiftPts = 0;
         let latestUnopenedUnitCost = 2085;
         let latestActiveUnitCost = 2080;
 
-        // 建立 FIFO 批次真實成本佇列 (每一批皆記錄：剩餘點數 pts、該批買進單張價格 unitCost)
         let fifoBatches = [];
-        let runningB = 0; // 🧹 帳戶B 清空制：逐筆重放，買卡時不論實際花費直接歸零
+        let runningB = 0;
 
-        // 依時間由舊到新排列，讓先買進的卡排在佇列最前面優先扣點
         const sortedRecords = [...cloudLedgerRecords].reverse();
         sortedRecords.forEach(r => {
             const amt = parseInt(r.amount) || 0;
@@ -816,7 +792,7 @@ create policy "Allow public access to ledger_records"
             else if (r.tx_type === 'adjust_b') { manualInB += amt; runningB += amt; }
             else if (r.tx_type === 'buy_cards') {
                 buyCardsCost += amt;
-                runningB = 0; // 🧹 進貨清空制：B 帳是流動帳（A撥補+代抽/下游預收），買卡時殘額一律吸收歸零
+                runningB = 0;
                 totalAddedPoints += pts;
                 totalBoughtCards += cards;
                 const unitCost = (cards > 0 && amt > 0) ? Math.round(amt / cards) : 2085;
@@ -825,14 +801,11 @@ create policy "Allow public access to ledger_records"
                     fifoBatches.push({
                         pts: pts,
                         unitCost: unitCost,
-                        perCard: (cards > 0) ? Math.round(pts / cards) : POINTS_PER_CARD, // 該批實際每張點數 (可能是 6100/1220 等非 10200 的卡)
+                        perCard: (cards > 0) ? Math.round(pts / cards) : POINTS_PER_CARD,
                         label: `$${unitCost}/張`
                     });
                 }
             } else if (r.tx_type === 'stock_out') {
-                // 📦 代抽/下游用卡整卡轉出：非現金（B 是清空制，回沖會在下次進貨被靜默吃掉、搞歪總資產），
-                //    只把這幾張卡的點數從 FIFO 庫存佇列「尾端」移除——轉出的卡是最近一批買的，
-                //    客單消耗仍由佇列頭端（最舊批）扣除，兩者互不干擾
                 if (pts < 0) {
                     let rem = -pts;
                     for (let i = fifoBatches.length - 1; i >= 0 && rem > 0; i--) {
@@ -845,8 +818,6 @@ create policy "Allow public access to ledger_records"
                     totalStockOutPts += -pts;
                 }
             } else if (r.tx_type === 'boss_gift') {
-                // 🎁 老闆贈送：非現金（不動 A/B 帳），點數從 FIFO 佇列「頭端」移除——
-                //    老闆送禮跟客單一樣是從最舊批的卡消耗，庫存估值隨佇列縮小自動下降
                 if (pts < 0) {
                     let rem = -pts;
                     for (let i = 0; i < fifoBatches.length && rem > 0; i++) {
@@ -864,8 +835,6 @@ create policy "Allow public access to ledger_records"
                 totalAddedPoints += pts;
                 if (r.operator === '盤點校正' && r.note && r.note.includes('未開卡')) {
                     manualUnopenedAdjust += cards;
-                    // 若遇到盤點設定紀錄，直接重設當時的精準分批佇列基準
-                    // 格式支援 [BATCH:activePts@activePrice,unopenedCards@unopenedPrice] 或舊版 [VAL:...|U:2085|A:2080]
                     const batchMatch = r.note.match(/\[BATCH:(-?\d+)@(\d+),(\d+)@(\d+)\]/);
                     const valMatch = r.note.match(/\[VAL:(-?\d+)\|U:(\d+)\|A:(\d+)\]/);
                     if (batchMatch) {
@@ -875,7 +844,6 @@ create policy "Allow public access to ledger_records"
                         const uPrice = parseInt(batchMatch[4]) || 2085;
                         latestActiveUnitCost = aPrice;
                         latestUnopenedUnitCost = uPrice;
-                        // 重置 FIFO 佇列為盤點當下的兩批真實庫存 (再補回盤點當下已扣過的訂單點數，讓後續總消耗統一由頭扣起)
                         fifoBatches = [];
                         const consumedAtReset = parseInt(r.note.match(/\[CONSUMED:(\d+)\]/)?.[1]) || 0;
                         if (consumedAtReset > 0) {
@@ -900,7 +868,7 @@ create policy "Allow public access to ledger_records"
 
         const autoOrderRev = includeAutoOrderRevenue ? completedOrdersStats.totalRevenue : 0;
         const balanceA = autoOrderRev + manualInA - transferToB - withdrawA;
-        const balanceB = runningB; // 🧹 清空制餘額：上次進貨後 A 撥補/調整進來的殘額（進貨時已歸零重算）
+        const balanceB = runningB;
 
         const consumedPts = completedOrdersStats.totalConsumedPoints;
         document.getElementById('wh-consumed-pts').textContent = `-${consumedPts.toLocaleString()} 點`;
@@ -916,13 +884,11 @@ create policy "Allow public access to ledger_records"
         const unopenedPts = unopenedCards * POINTS_PER_CARD;
         const totalPoolPts = warehouseStats.connected
             ? ((warehouseStats.unopenedSelfCards + warehouseStats.openedSelfCards) * POINTS_PER_CARD) + totalAddedPoints - (totalBoughtCards * POINTS_PER_CARD) - totalBossGiftPts
-            : totalAddedPoints - totalStockOutPts - totalBossGiftPts; // 未連倉庫時：總點數需扣掉已轉出的代抽/下游卡與老闆贈送
+            : totalAddedPoints - totalStockOutPts - totalBossGiftPts;
 
         const totalRemainPoints = totalPoolPts - consumedPts;
         const activeRemainPts = totalRemainPoints - unopenedPts;
 
-        // ✨ 舊資料成本=0 的訂單：用 FIFO 批次「真實買進單價」從佇列最前端依序估算
-        //    (取代舊版寫死的 2080 常數 —— 實際卡價可能是 2085，過去因此產生差額)
         const fallbackPts = completedOrdersStats.fallbackPts || [];
         if (fallbackPts.length && fifoBatches.length) {
             let fifoEstCost = 0;
@@ -941,7 +907,6 @@ create policy "Allow public access to ledger_records"
             completedOrdersStats.totalOrderCost = (completedOrdersStats.dbCostSum || 0) + Math.round(fifoEstCost);
         }
 
-        // ✨ 核心：直接從 FIFO 批次佇列由舊到新扣掉「已完成訂單消耗點數 (consumedPts)」
         let ptsToDeduct = consumedPts;
         for (let i = 0; i < fifoBatches.length; i++) {
             if (ptsToDeduct <= 0) break;
@@ -952,9 +917,8 @@ create policy "Allow public access to ledger_records"
             }
         }
 
-        // 計算扣完訂單後，佇列裡每一批剩餘點數對應的「實際下單金額成本」
         let exactRemainingCost = 0;
-        const costGroupMap = {}; // 依單價歸納剩餘點數，方便顯示明細
+        const costGroupMap = {};
         let queuedRemainPts = 0;
 
         fifoBatches.forEach(b => {
@@ -968,7 +932,6 @@ create policy "Allow public access to ledger_records"
             }
         });
 
-        // 若倉庫有直接回傳卡片但尚未進佇列的差額點數，以最新單價補足
         const diffFromQueue = totalRemainPoints - queuedRemainPts;
         if (diffFromQueue !== 0) {
             const fallbackCost = (diffFromQueue / POINTS_PER_CARD) * latestUnopenedUnitCost;
@@ -982,7 +945,6 @@ create policy "Allow public access to ledger_records"
 
         const invValuation = Math.round(exactRemainingCost);
 
-        // 產生各單價批次的剩餘明細字串 (例如：$2080剩590點($120) + $2085剩142,800點($29,190))
         const breakdownParts = Object.keys(costGroupMap).map(price => {
             const g = costGroupMap[price];
             const cardsEq = (g.pts / POINTS_PER_CARD);
@@ -1027,13 +989,11 @@ create policy "Allow public access to ledger_records"
         renderTable();
     }
 
-    // 點開/收合訂單明細
     function toggleOrderDetails() {
         orderDetailsOpen = !orderDetailsOpen;
         renderTable();
     }
 
-    // 📚 已收斂群組的展開狀態 (key: tx_type|tx_date，僅顯示層，不動資料庫)
     const expandedTxGroups = new Set();
     function toggleTxGroup(key) {
         if (expandedTxGroups.has(key)) expandedTxGroups.delete(key);
@@ -1042,10 +1002,14 @@ create policy "Allow public access to ledger_records"
     }
 
     function renderTable() {
+        // 先記住目前視窗與內部明細卷軸位置，重繪後還原，避免跳回最上面
+        const prevWinScrollY = window.scrollY;
+        const prevOrderScroll = document.getElementById('order-detail-scroll-box')?.scrollTop || 0;
+        const prevDirectBScroll = document.getElementById('direct-b-detail-scroll-box')?.scrollTop || 0;
+
         const tbody = document.getElementById('tx-table-body');
         tbody.innerHTML = '';
 
-        // 第一列固定顯示已完成訂單彙整 (可點開查看每一筆明細)
         if (includeAutoOrderRevenue) {
             const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
             const autoTr = document.createElement('tr');
@@ -1064,7 +1028,6 @@ create policy "Allow public access to ledger_records"
             `;
             tbody.appendChild(autoTr);
 
-            // 展開的明細列：每筆訂單一列 (日期/編號/暱稱/品項/狀態/點數/金額)
             const detailTr = document.createElement('tr');
             if (!orderDetailsOpen) detailTr.classList.add('hidden');
             const detailRows = orderDetailList.map(o => `
@@ -1075,11 +1038,11 @@ create policy "Allow public access to ledger_records"
                     <td class="py-1.5 px-2 text-xs text-gray-700">${esc(o.itemName)}</td>
                     <td class="py-1.5 px-2 text-xs">${o.completed ? `<span class="text-emerald-600 font-bold">✅ 已完成${o.directB ? ' <span class="text-teal-600">💠轉B</span>' : ''}</span>` : '<span class="text-amber-600 font-bold">🚚 已派發</span>'}</td>
                     <td class="py-1.5 px-2 text-xs text-rose-500 text-right">-${o.pts.toLocaleString()} 點</td>
-                    <td class="py-1.5 px-2 text-xs text-right font-bold ${o.completed ? 'text-emerald-700' : 'text-gray-400'}">${o.completed ? '+$' + o.amount.toLocaleString() : '未入帳'}</td>
+                    <td class="py-1.5 px-2 text-xs text-right ${o.completed ? 'font-bold text-emerald-700' : 'font-normal text-gray-400'}">${o.completed ? '+$' + o.amount.toLocaleString() : '($' + o.amount.toLocaleString() + ') 未入帳'}</td>
                 </tr>`).join('');
             detailTr.innerHTML = `
                 <td colspan="8" class="py-0 px-0 bg-white">
-                    <div class="border border-emerald-100 rounded-lg mx-3 my-2 max-h-72 overflow-y-auto shadow-sm">
+                    <div id="order-detail-scroll-box" onmouseenter="isHoveringDetailScroll=true" onmouseleave="isHoveringDetailScroll=false" class="border border-emerald-100 rounded-lg mx-3 my-2 max-h-72 overflow-y-auto shadow-sm">
                         <table class="w-full text-left">
                             <thead class="bg-emerald-50 sticky top-0">
                                 <tr>
@@ -1098,7 +1061,6 @@ create policy "Allow public access to ledger_records"
                 </td>`;
             tbody.appendChild(detailTr);
 
-            // 💠 直接轉B 彙整列：客人直接把錢轉進 B 帳的已完成訂單（實收不入 A 帳，獨立顯示避免「憑空消失」）
             if (completedOrdersStats.directBCount > 0) {
                 const dBTr = document.createElement('tr');
                 dBTr.className = 'bg-teal-50/70 font-semibold cursor-pointer hover:bg-teal-100';
@@ -1130,7 +1092,7 @@ create policy "Allow public access to ledger_records"
                     </tr>`).join('');
                 dBDetailTr.innerHTML = `
                     <td colspan="8" class="py-0 px-0 bg-white">
-                        <div class="border border-teal-100 rounded-lg mx-3 my-2 max-h-72 overflow-y-auto shadow-sm">
+                        <div id="direct-b-detail-scroll-box" onmouseenter="isHoveringDetailScroll=true" onmouseleave="isHoveringDetailScroll=false" class="border border-teal-100 rounded-lg mx-3 my-2 max-h-72 overflow-y-auto shadow-sm">
                             <table class="w-full text-left">
                                 <thead class="bg-teal-50 sticky top-0">
                                     <tr>
@@ -1162,7 +1124,6 @@ create policy "Allow public access to ledger_records"
             'boss_gift': '<span class="px-2 py-0.5 bg-pink-100 text-pink-800 rounded text-xs font-bold">🎁 老闆贈送</span>'
         };
 
-        // 帳戶/金額欄位顯示規則 (依類型)
         function txAmountView(tx_type, amt) {
             let accText = '帳戶 A';
             let amtFormatted = `+$${amt.toLocaleString()}`;
@@ -1225,7 +1186,6 @@ create policy "Allow public access to ledger_records"
             return tr;
         }
 
-        // 📚 按時間順序走訪：相鄰同類型+同一天的紀錄收斂成一行摘要，點該列可展開/收合
         let currentGroup = null;
         const rowGroups = [];
         cloudLedgerRecords.forEach(r => {
@@ -1271,9 +1231,17 @@ create policy "Allow public access to ledger_records"
 
             if (isOpen) g.records.forEach(r => tbody.appendChild(makeTxRow(r)));
         });
+
+        // 還原內部明細卷軸與視窗位置
+        const newOrderScroll = document.getElementById('order-detail-scroll-box');
+        if (newOrderScroll && prevOrderScroll > 0) newOrderScroll.scrollTop = prevOrderScroll;
+        const newDirectBScroll = document.getElementById('direct-b-detail-scroll-box');
+        if (newDirectBScroll && prevDirectBScroll > 0) newDirectBScroll.scrollTop = prevDirectBScroll;
+        if (window.scrollY !== prevWinScrollY) {
+            window.scrollTo(0, prevWinScrollY);
+        }
     }
 
-    // 送出進貨或轉帳表單 (包含寫入 Google Sheet N卡序號倉庫 + Discord 通知牧宣)
     async function handleTransactionSubmit(e) {
         e.preventDefault();
         const btn = document.getElementById('btn-submit-tx');
@@ -1309,7 +1277,6 @@ create policy "Allow public access to ledger_records"
             points_added = card_qty * getBuyCardPtsPerCard();
             account = 'B';
 
-            // 📦 庫存轉出：點數記為負（從庫存佇列移除），非現金流水不影響帳戶餘額
             if (tx_type === 'stock_out') {
                 points_added = -points_added;
                 if (card_qty > 0) {
@@ -1317,8 +1284,6 @@ create policy "Allow public access to ledger_records"
                 }
             }
 
-            // 🎁 老闆贈送：點數記為負（從 FIFO 佇列「頭端」移除），非現金、不掛訂單、不動A/B帳。
-            //    ⚠️ 這筆與訂單的 extra_gifts 互斥：同一份禮只能記一邊，兩邊都記會重複扣 120 點
             if (tx_type === 'boss_gift') {
                 points_added = -points_added;
                 if (card_qty > 0) {
@@ -1326,7 +1291,6 @@ create policy "Allow public access to ledger_records"
                 }
             }
 
-            // 若有勾選「同步寫入 Google Sheet N卡序號倉庫」，直接執行批量開空位 + Gmail 抓信 + 通知牧宣
             if (tx_type === 'buy_cards' && document.getElementById('sync-to-sheet').checked && card_qty > 0) {
                 btn.textContent = '⏳ 正在寫入 Google Sheet N卡倉庫...';
                 try {
@@ -1336,7 +1300,7 @@ create policy "Allow public access to ledger_records"
                         body: JSON.stringify({
                             price: Number(price),
                             quantity: Number(card_qty),
-                            points: getBuyCardPtsPerCard(), // H欄總點數同步寫入倉庫
+                            points: getBuyCardPtsPerCard(),
                             operator: operator,
                             notifyMuxuan: shouldNotifyMuxuan
                         })
@@ -1355,7 +1319,6 @@ create policy "Allow public access to ledger_records"
             if (tx_type === 'transfer_a_to_b') account = 'A_to_B';
             else if (tx_type === 'adjust_b' || tx_type === 'withdraw_b') account = 'B';
 
-            // 若是一般轉帳/提款且勾選通知牧宣，呼叫 GAS 發送 Discord 通知給牧宣
             if (shouldNotifyMuxuan) {
                 try {
                     fetch(WAREHOUSE_GAS_URL, {
@@ -1394,11 +1357,10 @@ create policy "Allow public access to ledger_records"
         btn.disabled = false;
         btn.textContent = originalText;
         handleTxTypeChange();
-        fetchAllCloudData();
+        fetchAllCloudData(true);
         setTimeout(() => fetchWarehouseStats(false), 1500);
     }
 
-    // 直接修改餘額 / 校正庫存 (支援分批不同單價：未開卡 @ 2085、剩餘點數 @ 2080)
     function recalcOverrideTotalPts() {
         const unopened = parseInt(document.getElementById('override-unopened-cards').value) || 0;
         const unopenedPrice = parseInt(document.getElementById('override-unopened-price').value) || 2085;
@@ -1502,7 +1464,7 @@ create policy "Allow public access to ledger_records"
             }
         }
         closeOverrideModal();
-        await fetchAllCloudData();
+        await fetchAllCloudData(true);
         showToast('✅ 已更新分批成本估值與庫存點數！');
     }
 
@@ -1519,7 +1481,7 @@ create policy "Allow public access to ledger_records"
         await supabaseClient.from('ledger_records').delete().eq('id', id);
         const localBackup = JSON.parse(localStorage.getItem('studio_ledger_fallback') || '[]').filter(r => r.id !== id);
         localStorage.setItem('studio_ledger_fallback', JSON.stringify(localBackup));
-        fetchAllCloudData();
+        fetchAllCloudData(true);
         showToast('🗑️ 已刪除該筆紀錄');
     }
 
