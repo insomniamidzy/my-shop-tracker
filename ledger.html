@@ -81,6 +81,14 @@
                 <input type="date" id="CutoffDateInput" value="2026-11-16" onchange="updateCutoffDate()" class="font-bold text-blue-700 outline-none bg-transparent cursor-pointer">
             </div>
 
+            <button onclick="exportSettlementSnapshot()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition" title="匯出當期結算快照表（含餘額、庫存與明細，供下期匯入）">
+                📤 匯出結算快照
+            </button>
+            <button onclick="triggerImportSnapshot()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold rounded-lg transition" title="匯入上期結算快照並自動建立新週期期初基準">
+                📥 匯入新週期基準
+            </button>
+            <input type="file" id="snapshot-file-input" accept=".json" class="hidden" onchange="handleSnapshotFileSelect(event)">
+
             <button onclick="openOverrideModal()" class="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-lg transition">
                 ✏️ 直接改餘額/庫存
             </button>
@@ -400,6 +408,71 @@ create policy "Allow public access to ledger_records"
     </div>
 </div>
 
+<!-- Modal 4: 匯入結算快照並建立新週期基準 -->
+<div id="import-snapshot-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
+        <div class="flex justify-between items-center border-b pb-3 mb-4">
+            <h3 class="text-base font-extrabold text-gray-900">📥 匯入結算快照 ➔ 設置新週期基準</h3>
+            <button onclick="closeImportModal()" class="text-gray-400 hover:text-gray-700 font-bold">✕</button>
+        </div>
+        <form onsubmit="confirmImportSnapshot(event)" class="space-y-3 text-xs">
+            <div class="p-3 bg-teal-50 border border-teal-200 rounded-xl text-teal-900 space-y-1">
+                <div class="font-extrabold">來源快照資訊：</div>
+                <div id="import-source-info">尚無檔案</div>
+            </div>
+
+            <div>
+                <label class="block font-bold text-gray-700 mb-1">📅 新週期統計起算日（例如每月 16 號）</label>
+                <input type="date" id="import-new-cutoff" required class="apple-input w-full font-bold text-blue-700">
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-bold text-emerald-800 mb-1">💳 帳戶 A 期初餘額</label>
+                    <input type="number" id="import-acc-a" required class="apple-input w-full font-extrabold text-emerald-700">
+                </div>
+                <div>
+                    <label class="block font-bold text-amber-800 mb-1">🏦 帳戶 B 期初餘額</label>
+                    <input type="number" id="import-acc-b" required class="apple-input w-full font-extrabold text-amber-700">
+                </div>
+            </div>
+
+            <div class="p-3 bg-purple-50 border border-purple-200 rounded-xl space-y-2.5">
+                <div class="font-extrabold text-purple-900">📦 期初點卡與剩餘點數基準</div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-bold text-indigo-800 mb-1">🗃️ 未開卡張數</label>
+                        <input type="number" id="import-unopened-cards" required min="0" class="apple-input w-full font-extrabold text-indigo-700">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-indigo-800 mb-1">💵 未開卡單張成本</label>
+                        <input type="number" id="import-unopened-price" required min="1" class="apple-input w-full font-extrabold text-indigo-700">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-[11px] font-bold text-emerald-800 mb-1">✨ 已開卡剩餘點數</label>
+                        <input type="number" id="import-active-pts" required class="apple-input w-full font-extrabold text-emerald-700">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-emerald-800 mb-1">💵 該批卡原單張成本</label>
+                        <input type="number" id="import-active-price" required min="1" class="apple-input w-full font-extrabold text-emerald-700">
+                    </div>
+                </div>
+            </div>
+
+            <div class="text-[11px] text-gray-500 leading-relaxed">
+                按下確認後，系統會將「統計起算日」切換為上方日期，並自動寫入一筆期初「盤點校正」紀錄，讓新週期的餘額與 FIFO 庫存無縫接軌。
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" onclick="closeImportModal()" class="px-4 py-2 bg-gray-100 rounded-lg font-bold text-gray-600">取消</button>
+                <button type="submit" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg font-bold">✅ 套用並開啟新週期</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Toast 通知 -->
 <div id="toast" class="fixed bottom-6 right-6 z-50 hidden bg-gray-900 text-white px-5 py-3 rounded-xl shadow-lg text-xs font-bold flex items-center gap-2">
     <span id="toast-msg">訊息</span>
@@ -432,7 +505,7 @@ create policy "Allow public access to ledger_records"
     let ledgerFromCloud = false;
     let orderDetailList = [];
     let orderDetailsOpen = false;
-    let isHoveringDetailScroll = false; // 滑鼠停留在明細框內時，暫停背景重繪避免打斷閱讀
+    let isHoveringDetailScroll = false;
     let warehouseStats = {
         connected: false,
         unopenedSelfCards: 0,
@@ -1002,7 +1075,6 @@ create policy "Allow public access to ledger_records"
     }
 
     function renderTable() {
-        // 先記住目前視窗與內部明細卷軸位置，重繪後還原，避免跳回最上面
         const prevWinScrollY = window.scrollY;
         const prevOrderScroll = document.getElementById('order-detail-scroll-box')?.scrollTop || 0;
         const prevDirectBScroll = document.getElementById('direct-b-detail-scroll-box')?.scrollTop || 0;
@@ -1232,7 +1304,6 @@ create policy "Allow public access to ledger_records"
             if (isOpen) g.records.forEach(r => tbody.appendChild(makeTxRow(r)));
         });
 
-        // 還原內部明細卷軸與視窗位置
         const newOrderScroll = document.getElementById('order-detail-scroll-box');
         if (newOrderScroll && prevOrderScroll > 0) newOrderScroll.scrollTop = prevOrderScroll;
         const newDirectBScroll = document.getElementById('direct-b-detail-scroll-box');
@@ -1240,6 +1311,180 @@ create policy "Allow public access to ledger_records"
         if (window.scrollY !== prevWinScrollY) {
             window.scrollTo(0, prevWinScrollY);
         }
+    }
+
+    // 📤 匯出結算快照表（含當期餘額、庫存批次、訂單統計與金流明細）
+    function exportSettlementSnapshot() {
+        if (!ordersStatsLoaded || !ledgerRecordsLoaded) {
+            showToast('⚠️ 資料尚在同步中，請稍候 1～2 秒再匯出快照！');
+            return;
+        }
+        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+        const snapshot = {
+            version: 1,
+            exported_at: new Date().toISOString(),
+            period_start: cutoffDate,
+            period_end: today,
+            balances: {
+                accA: currentCalculated.accA,
+                accB: currentCalculated.accB,
+                unopenedCards: currentCalculated.unopenedCards,
+                unopenedUnitCost: currentCalculated.unopenedUnitCost || 2085,
+                activeRemainPts: currentCalculated.activeRemainPts,
+                activeUnitCost: currentCalculated.activeUnitCost || 2080,
+                totalRemainPts: currentCalculated.remainPts,
+                inventoryValuation: currentCalculated.invVal,
+                netWorth: currentCalculated.accA + currentCalculated.accB + currentCalculated.invVal
+            },
+            period_summary: {
+                completedCount: completedOrdersStats.count,
+                deliveredCount: completedOrdersStats.deliveredCount || 0,
+                completedRevenueA: completedOrdersStats.totalRevenue,
+                directRevenueB: completedOrdersStats.totalRevenueB || 0,
+                consumedPoints: completedOrdersStats.totalConsumedPoints,
+                orderCost: completedOrdersStats.totalOrderCost
+            },
+            orders_snapshot: orderDetailList,
+            ledger_snapshot: cloudLedgerRecords
+        };
+
+        const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `結算快照_${cutoffDate}_至_${today}.json`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast(`✅ 已匯出結算快照（帳戶A $${snapshot.balances.accA.toLocaleString()} / 帳戶B $${snapshot.balances.accB.toLocaleString()} / 庫存 $${snapshot.balances.inventoryValuation.toLocaleString()}）`);
+    }
+
+    // 📥 觸發選擇結算快照檔案
+    let pendingImportedSnapshot = null;
+    function triggerImportSnapshot() {
+        const input = document.getElementById('snapshot-file-input');
+        input.value = '';
+        input.click();
+    }
+
+    function handleSnapshotFileSelect(e) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            try {
+                const parsed = JSON.parse(evt.target.result);
+                if (!parsed || !parsed.balances) {
+                    showToast('❌ 檔案格式不符，請選擇由本系統匯出的結算快照檔！');
+                    return;
+                }
+                pendingImportedSnapshot = parsed;
+                const b = parsed.balances;
+                const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+
+                document.getElementById('import-source-info').innerHTML =
+                    `結算區間：<strong>${parsed.period_start || '-'} ～ ${parsed.period_end || '-'}</strong><br>` +
+                    `快照總資產：<strong>$${(b.netWorth || 0).toLocaleString()}</strong>（總庫存 ${(b.totalRemainPts || 0).toLocaleString()} 點）`;
+
+                document.getElementById('import-new-cutoff').value = today;
+                document.getElementById('import-acc-a').value = Number(b.accA) || 0;
+                document.getElementById('import-acc-b').value = Number(b.accB) || 0;
+                document.getElementById('import-unopened-cards').value = Number(b.unopenedCards) || 0;
+                document.getElementById('import-unopened-price').value = Number(b.unopenedUnitCost) || 2085;
+                document.getElementById('import-active-pts').value = Number(b.activeRemainPts) || 0;
+                document.getElementById('import-active-price').value = Number(b.activeUnitCost) || 2080;
+
+                document.getElementById('import-snapshot-modal').classList.remove('hidden');
+            } catch (err) {
+                showToast('❌ 無法解析快照檔案，請確認檔案未損毀');
+            }
+        };
+        reader.readAsText(file, 'utf-8');
+    }
+
+    function closeImportModal() {
+        document.getElementById('import-snapshot-modal').classList.add('hidden');
+        pendingImportedSnapshot = null;
+    }
+
+    async function confirmImportSnapshot(e) {
+        e.preventDefault();
+        const newCutoff = document.getElementById('import-new-cutoff').value;
+        if (!newCutoff) return;
+
+        const targetA = parseInt(document.getElementById('import-acc-a').value) || 0;
+        const targetB = parseInt(document.getElementById('import-acc-b').value) || 0;
+        const targetUnopened = parseInt(document.getElementById('import-unopened-cards').value) || 0;
+        const targetUnopenedPrice = parseInt(document.getElementById('import-unopened-price').value) || 2085;
+        const targetActivePts = parseInt(document.getElementById('import-active-pts').value) || 0;
+        const targetActivePrice = parseInt(document.getElementById('import-active-price').value) || 2080;
+
+        // 1. 先切換統計起算日為新週期日期
+        cutoffDate = newCutoff;
+        localStorage.setItem('studio_cutoff_date', cutoffDate);
+        document.getElementById('CutoffDateInput').value = cutoffDate;
+
+        // 2. 先重抓新起算日當下的基底（通常為 0 或當日已發生的訂單/倉庫），再套用快照期初值
+        await fetchAllCloudData(false);
+        await fetchWarehouseStats(false);
+
+        const targetPts = (targetUnopened * POINTS_PER_CARD) + targetActivePts;
+        const diffA = targetA - currentCalculated.accA;
+        const diffB = targetB - currentCalculated.accB;
+        const diffUnopened = targetUnopened - currentCalculated.unopenedCards;
+        const diffPts = targetPts - currentCalculated.remainPts;
+
+        const records = [];
+        if (diffA !== 0) {
+            records.push({
+                tx_date: newCutoff,
+                tx_type: diffA > 0 ? 'income' : 'withdraw_a',
+                account: 'A',
+                amount: Math.abs(diffA),
+                card_qty: 0,
+                points_added: 0,
+                operator: '盤點校正',
+                note: `📥 新週期期初匯入：帳戶A餘額 $${targetA.toLocaleString()}`
+            });
+        }
+        if (diffB !== 0) {
+            records.push({
+                tx_date: newCutoff,
+                tx_type: diffB > 0 ? 'adjust_b' : 'withdraw_b',
+                account: 'B',
+                amount: Math.abs(diffB),
+                card_qty: 0,
+                points_added: 0,
+                operator: '盤點校正',
+                note: `📥 新週期期初匯入：帳戶B餘額 $${targetB.toLocaleString()}`
+            });
+        }
+        if (diffPts !== 0 || diffUnopened !== 0 || targetUnopenedPrice !== currentCalculated.unopenedUnitCost || targetActivePrice !== currentCalculated.activeUnitCost) {
+            records.push({
+                tx_date: newCutoff,
+                tx_type: 'withdraw_b',
+                account: 'B',
+                amount: 0,
+                card_qty: diffUnopened,
+                points_added: diffPts,
+                operator: '盤點校正',
+                note: `📥 新週期期初匯入：未開卡 ${targetUnopened}張(@$${targetUnopenedPrice}) + 剩餘 ${targetActivePts.toLocaleString()}點(@$${targetActivePrice}) [BATCH:${targetActivePts}@${targetActivePrice},${targetUnopened}@${targetUnopenedPrice}][CONSUMED:${completedOrdersStats.totalConsumedPoints}]`
+            });
+        }
+
+        if (records.length > 0) {
+            const { error } = await supabaseClient.from('ledger_records').insert(records);
+            if (error) {
+                const localBackup = JSON.parse(localStorage.getItem('studio_ledger_fallback') || '[]');
+                records.forEach((r, idx) => { r.id = Date.now() + idx; localBackup.unshift(r); });
+                localStorage.setItem('studio_ledger_fallback', JSON.stringify(localBackup));
+            }
+        }
+
+        closeImportModal();
+        await fetchAllCloudData(true);
+        showToast(`✅ 已套用新週期基準（起算日 ${newCutoff}）！`);
     }
 
     async function handleTransactionSubmit(e) {
