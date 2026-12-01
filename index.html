@@ -64,6 +64,20 @@
         .amount-input:focus { border-color: #0071e3; background: #fff; box-shadow: 0 0 0 2px rgba(0,113,227,0.2); }
         .amount-input::-webkit-outer-spin-button, .amount-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
+        .ratio-input {
+            width: 52px;
+            padding: 2px 4px;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            text-align: right;
+            color: #0f172a;
+            background: #f8fafc;
+            outline: none;
+        }
+        .ratio-input:focus { border-color: #0071e3; background: #fff; }
+
         .btn-save-amount {
             background: #28a745;
             color: white;
@@ -87,6 +101,8 @@
         .btn-export { padding: 6px 14px; background: #107c41; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; transition: 0.2s; display: flex; align-items: center; gap: 6px; }
         .btn-export:hover { background: #0b592e; box-shadow: 0 2px 6px rgba(16,124,65,0.2); }
         .btn-config { padding: 6px 12px; background: #6c757d; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600; transition: 0.2s; }
+        .btn-mini { padding: 3px 8px; border-radius: 5px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-size: 11px; font-weight: 700; cursor: pointer; transition: 0.15s; }
+        .btn-mini:hover { background: #e2e8f0; }
 
         .status-dropdown { padding: 4px 8px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px; font-weight: 600; cursor: pointer; }
 
@@ -116,7 +132,7 @@
         }
         .dash-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
             gap: 20px;
         }
         .dash-col {
@@ -131,7 +147,7 @@
             background: #fff8f8;
             border: 1px dashed #ffcdd2;
         }
-        .dash-item { display: flex; justify-content: space-between; font-size: 13px; color: #555; }
+        .dash-item { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #555; }
         .dash-val { font-weight: 700; color: #0071e3; }
         .dash-total { margin-top: 4px; padding-top: 10px; border-top: 1px dashed #ccc; font-size: 16px; font-weight: 800; color: #d9383a; display: flex; justify-content: space-between; }
         .points-text { color: #8e44ad; font-weight: 800; }
@@ -194,24 +210,92 @@
                     <div class="dash-item"><span>60 點數 (含贈品)：</span> <span class="dash-val" id="stat-60">0 單位</span></div>
                     <div style="border-top: 1px dotted #ccc; margin: 4px 0;"></div>
                     <div class="dash-item"><span>✅ 已完成總量：</span> <span class="dash-val" id="stat-count" style="color: #1e7e34;">0 筆</span></div>
+                    <div class="dash-item"><span>📦 已派發筆數：</span> <span class="dash-val" id="stat-delivered-count" style="color: #0071e3;">0 筆</span></div>
                 </div>
+
+                <!-- 中欄：可調比例團隊分潤卡片（對齊結算表結構） -->
                 <div class="dash-col" style="background: #ffffff; border: 1px solid #e1e4e8; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
-                    <div style="display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #1d1d1f; border-bottom: 2px solid #f2f2f7; padding-bottom: 8px; margin-bottom: 8px;">
-                        <span>💰</span> <span>團隊分潤即時結算</span>
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; font-weight: 700; color: #1d1d1f; border-bottom: 2px solid #f2f2f7; padding-bottom: 8px; margin-bottom: 4px;">
+                        <span>💰 團隊分潤即時結算</span>
+                        <div style="display: flex; gap: 4px;">
+                            <button type="button" class="btn-mini" onclick="toggleRatioEditor()" id="btn-toggle-ratio">⚙️ 調比例</button>
+                            <button type="button" class="btn-mini" onclick="copySettlementRow(this)" title="複製一列結算數據，可直接貼入 Google Sheet 結算表">📋 複製結算列</button>
+                        </div>
+                    </div>
+
+                    <!-- 結算表三大總指標 -->
+                    <div style="background: #fefce8; border: 1px solid #fde047; border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px;">
+                        <div class="dash-item">
+                            <span style="font-weight: 700; color: #854d0e;">🏆 七人利潤 (總毛利)：</span>
+                            <span class="dash-val" id="profit-seven-total" style="color: #a16207; font-size: 14px;">$0</span>
+                        </div>
+                        <div class="dash-item">
+                            <span style="font-weight: 700; color: #166534;">🤝 四人利潤 (可分配池)：</span>
+                            <span class="dash-val" id="profit-four-total" style="color: #15803d; font-size: 14px;">$0</span>
+                        </div>
                     </div>
                     
-                    <div style="font-size: 11px; font-weight: 700; color: #86868b; text-transform: uppercase; margin-bottom: 4px;">核心四人合夥分潤</div>
-                    <div class="dash-item"><span>以晨 (33%)：</span> <span class="dash-val" id="profit-yichen" style="color: #0071e3;">$0</span></div>
-                    <div class="dash-item"><span>葉子 (32%)：</span> <span class="dash-val" id="profit-yezi" style="color: #0071e3;">$0</span></div>
-                    <div class="dash-item"><span>牧宣 (17.5%)：</span> <span class="dash-val" id="profit-muxuan" style="color: #0071e3;">$0</span></div>
-                    <div class="dash-item"><span>沐恩 (17.5%)：</span> <span class="dash-val" id="profit-muen" style="color: #0071e3;">$0</span></div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; color: #86868b; margin-top: 2px;">
+                        <span>核心四人合夥分潤</span>
+                        <span id="core-ratio-sum-label" style="color: #16a34a;">合計 100%</span>
+                    </div>
 
-                    <div style="border-top: 1px dashed #e1e4e8; margin: 8px 0;"></div>
+                    <div class="dash-item">
+                        <span>以晨 (<span id="lbl-ratio-yichen">33</span>%)：</span>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-yichen" class="ratio-input" oninput="onRatioChange()">%</span>
+                            <span class="dash-val" id="profit-yichen" style="color: #0071e3;">$0</span>
+                        </div>
+                    </div>
+                    <div class="dash-item">
+                        <span>芷妤 / 葉子 (<span id="lbl-ratio-yezi">32</span>%)：</span>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-yezi" class="ratio-input" oninput="onRatioChange()">%</span>
+                            <span class="dash-val" id="profit-yezi" style="color: #0071e3;">$0</span>
+                        </div>
+                    </div>
+                    <div class="dash-item">
+                        <span>牧宣 (<span id="lbl-ratio-muxuan">17.5</span>%)：</span>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-muxuan" class="ratio-input" oninput="onRatioChange()">%</span>
+                            <span class="dash-val" id="profit-muxuan" style="color: #0071e3;">$0</span>
+                        </div>
+                    </div>
+                    <div class="dash-item">
+                        <span>沐恩 (<span id="lbl-ratio-muen">17.5</span>%)：</span>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-muen" class="ratio-input" oninput="onRatioChange()">%</span>
+                            <span class="dash-val" id="profit-muen" style="color: #0071e3;">$0</span>
+                        </div>
+                    </div>
 
-                    <div style="font-size: 11px; font-weight: 700; color: #86868b; text-transform: uppercase; margin-bottom: 4px;">其他業務/協力夥伴分潤</div>
-                    <div class="dash-item"><span>九歌 (4成) 交辦單：</span> <span class="dash-val" id="profit-jiuge" style="color: #673ab7;">$0</span></div>
-                    <div class="dash-item"><span>Mo Lin (4成) 交辦單：</span> <span class="dash-val" id="profit-molin" style="color: #00796b;">$0</span></div>
-                    <div class="dash-item"><span>Sherro (3.5成) 交辦單：</span> <span class="dash-val" id="profit-sherro" style="color: #e65100;">$0</span></div>
+                    <div style="border-top: 1px dashed #e1e4e8; margin: 4px 0;"></div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; color: #86868b;">
+                        <span>其他業務 / 協力夥伴分潤</span>
+                        <button type="button" class="ratio-edit-wrap btn-mini" style="display: none; font-size: 10px; padding: 1px 6px;" onclick="resetProfitRatios()">↺ 恢復預設</button>
+                    </div>
+                    <div class="dash-item">
+                        <span>九歌分潤 (<span id="lbl-ratio-jiuge">40</span>%)：</span>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-jiuge" class="ratio-input" oninput="onRatioChange()">%</span>
+                            <span class="dash-val" id="profit-jiuge" style="color: #673ab7;">$0</span>
+                        </div>
+                    </div>
+                    <div class="dash-item">
+                        <span>mo Lin (<span id="lbl-ratio-molin">40</span>%)：</span>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-molin" class="ratio-input" oninput="onRatioChange()">%</span>
+                            <span class="dash-val" id="profit-molin" style="color: #00796b;">$0</span>
+                        </div>
+                    </div>
+                    <div class="dash-item">
+                        <span>sherro Liao (<span id="lbl-ratio-sherro">35</span>%)：</span>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-sherro" class="ratio-input" oninput="onRatioChange()">%</span>
+                            <span class="dash-val" id="profit-sherro" style="color: #e65100;">$0</span>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="dash-col dash-col-highlight">
@@ -219,16 +303,24 @@
                         <span>📝 歷史與校正消耗：</span> <span class="dash-val" id="stat-offset">0 點</span>
                     </div>
                     <div class="dash-item">
-                        <span>✨ 總花費點數：</span> <span class="dash-val points-text" id="stat-points">0 點</span>
+                        <span>✨ 總花費點數 (已完成)：</span> <span class="dash-val points-text" id="stat-points">0 點</span>
                     </div>
                     <div class="dash-item">
-                        <span>📦 總成本：</span> <span class="dash-val" id="stat-cost" style="color: #856404;">$0</span>
+                        <span>📦 總成本 (已完成)：</span> <span class="dash-val" id="stat-cost" style="color: #856404;">$0</span>
+                    </div>
+                    <div style="border-top: 1px dotted #f3c6c6; margin: 2px 0;"></div>
+                    <div class="dash-item">
+                        <span>🚚 已派發花費點數：</span> <span class="dash-val points-text" id="stat-delivered-points">0 點</span>
                     </div>
                     <div class="dash-item">
-                        <span>📈 總毛利：</span> <span class="dash-val" id="stat-profit" style="color: #1e7e34;">$0</span>
+                        <span>🚚 已派發成本：</span> <span class="dash-val" id="stat-delivered-cost" style="color: #856404;">$0</span>
+                    </div>
+                    <div style="border-top: 1px dotted #f3c6c6; margin: 2px 0;"></div>
+                    <div class="dash-item">
+                        <span>📈 總毛利 (七人利潤)：</span> <span class="dash-val" id="stat-profit" style="color: #1e7e34;">$0</span>
                     </div>
                     <div class="dash-total">
-                        <span>💰 總實收：</span> <span id="stat-amount">$0</span>
+                        <span>💰 總實收 (收款)：</span> <span id="stat-amount">$0</span>
                     </div>
                 </div>
             </div>
@@ -284,6 +376,125 @@
         let archivedPoints = 0;
         let manualOffset = 0;
 
+        // 可自訂分潤比例設定 (百分比數值，例如 33 代表 33%)
+        const DEFAULT_PROFIT_RATIOS = {
+            yichen: 33,
+            yezi: 32,
+            muxuan: 17.5,
+            muen: 17.5,
+            jiuge: 40,
+            molin: 40,
+            sherro: 35
+        };
+        let profitRatios = { ...DEFAULT_PROFIT_RATIOS };
+        try {
+            const savedRatios = JSON.parse(localStorage.getItem('studio_profit_ratios') || 'null');
+            if (savedRatios && typeof savedRatios === 'object') {
+                profitRatios = { ...DEFAULT_PROFIT_RATIOS, ...savedRatios };
+            }
+        } catch (e) {}
+
+        let ratioEditorOpen = false;
+        let latestSettlementSnapshot = {
+            sevenProfit: 0,
+            fourProfit: 0,
+            revenue: 0,
+            yichen: 0,
+            muxuan: 0,
+            yezi: 0,
+            muen: 0,
+            jiuge: 0,
+            molin: 0,
+            sherro: 0
+        };
+
+        function syncRatioInputsFromState() {
+            const keys = ['yichen', 'yezi', 'muxuan', 'muen', 'jiuge', 'molin', 'sherro'];
+            keys.forEach(k => {
+                const inp = document.getElementById(`inp-ratio-${k}`);
+                const lbl = document.getElementById(`lbl-ratio-${k}`);
+                if (inp) inp.value = profitRatios[k];
+                if (lbl) lbl.textContent = profitRatios[k];
+            });
+            updateCoreRatioSumLabel();
+        }
+
+        function updateCoreRatioSumLabel() {
+            const sum = (Number(profitRatios.yichen) || 0) +
+                        (Number(profitRatios.yezi) || 0) +
+                        (Number(profitRatios.muxuan) || 0) +
+                        (Number(profitRatios.muen) || 0);
+            const roundedSum = Math.round(sum * 100) / 100;
+            const el = document.getElementById('core-ratio-sum-label');
+            if (!el) return;
+            if (Math.abs(roundedSum - 100) < 0.001) {
+                el.textContent = '合計 100%';
+                el.style.color = '#16a34a';
+            } else {
+                el.textContent = `⚠️ 合計 ${roundedSum}%`;
+                el.style.color = '#dc2626';
+            }
+        }
+
+        function toggleRatioEditor() {
+            ratioEditorOpen = !ratioEditorOpen;
+            const wraps = document.querySelectorAll('.ratio-edit-wrap');
+            wraps.forEach(w => {
+                w.style.display = ratioEditorOpen ? 'inline-flex' : 'none';
+            });
+            const btn = document.getElementById('btn-toggle-ratio');
+            if (btn) btn.textContent = ratioEditorOpen ? '✅ 完成調整' : '⚙️ 調比例';
+            syncRatioInputsFromState();
+        }
+
+        function onRatioChange() {
+            const keys = ['yichen', 'yezi', 'muxuan', 'muen', 'jiuge', 'molin', 'sherro'];
+            keys.forEach(k => {
+                const inp = document.getElementById(`inp-ratio-${k}`);
+                if (inp) {
+                    const val = parseFloat(inp.value);
+                    profitRatios[k] = isNaN(val) ? 0 : val;
+                }
+                const lbl = document.getElementById(`lbl-ratio-${k}`);
+                if (lbl) lbl.textContent = profitRatios[k];
+            });
+            localStorage.setItem('studio_profit_ratios', JSON.stringify(profitRatios));
+            updateCoreRatioSumLabel();
+            renderOrders();
+        }
+
+        function resetProfitRatios() {
+            profitRatios = { ...DEFAULT_PROFIT_RATIOS };
+            localStorage.setItem('studio_profit_ratios', JSON.stringify(profitRatios));
+            syncRatioInputsFromState();
+            renderOrders();
+        }
+
+        // 一鍵複製對齊試算表欄位順序的結算列
+        function copySettlementRow(btn) {
+            const s = latestSettlementSnapshot;
+            const rowValues = [
+                s.sevenProfit,
+                s.fourProfit,
+                s.revenue,
+                '',
+                s.yichen,
+                s.muxuan,
+                s.yezi,
+                s.muen,
+                s.jiuge,
+                s.molin,
+                s.sherro
+            ];
+            navigator.clipboard.writeText(rowValues.join('\t')).then(() => {
+                const orig = btn.textContent;
+                btn.textContent = '✅ 已複製';
+                setTimeout(() => { btn.textContent = orig; }, 1800);
+            }).catch(() => {
+                alert('複製失敗，請確認瀏覽器剪貼簿權限');
+            });
+        }
+
         const gameNameMap = {
             'identity-v': '第五人格',
             'valorant': '特戰英豪',
@@ -300,7 +511,6 @@
             'password': '密碼'
         };
 
-        // 偵測單筆訂單的成本/扣點/毛利異常
         function detectOrderAnomalies(order) {
             const anomalies = [];
             const status = order.status || 'pending';
@@ -417,6 +627,10 @@
             let totalCompletedAmount = 0;
             let totalCompletedCost = 0;
 
+            let totalDeliveredCount = 0;
+            let totalDeliveredPoints = 0;
+            let totalDeliveredCost = 0;
+
             let jiuGeTotalProfit = 0;
             let molinTotalProfit = 0;
             let sherroTotalProfit = 0;
@@ -475,6 +689,12 @@
                 const tr = document.createElement('tr');
                 const orderAnomalies = anomalyMap.get(order.id) || [];
                 if (orderAnomalies.length > 0) tr.classList.add('row-anomaly');
+
+                if (order.status === 'delivered') {
+                    totalDeliveredCount++;
+                    totalDeliveredPoints += calculateOrderPoints(order.item_name, order.extra_gifts);
+                    totalDeliveredCost += (parseInt(order.cost) || 0);
+                }
                 
                 if (order.status === 'completed') {
                     totalCompletedCount++;
@@ -696,34 +916,54 @@
             document.getElementById('stat-203').innerText = count203 + ' 單位';
             document.getElementById('stat-60').innerText = count60 + ' 單位';
             
+            // 七人利潤 (總毛利) 與可調整比例的團隊分潤計算
             const totalCompletedProfit = totalCompletedAmount - totalCompletedCost;
-            let netProfit = totalCompletedProfit;
+            const sevenProfit = totalCompletedProfit;
 
-            let jiuGeShare = jiuGeTotalProfit * 0.40;
-            let molinShare = molinTotalProfit * 0.40;
-            let sherroShare = sherroTotalProfit * 0.35;
+            const jiuGeShare = Math.round(jiuGeTotalProfit * ((Number(profitRatios.jiuge) || 0) / 100));
+            const molinShare = Math.round(molinTotalProfit * ((Number(profitRatios.molin) || 0) / 100));
+            const sherroShare = Math.round(sherroTotalProfit * ((Number(profitRatios.sherro) || 0) / 100));
 
-            let totalOtherShare = jiuGeShare + molinShare + sherroShare;
-            let remainingProfitForCore = netProfit - totalOtherShare;
+            const totalOtherShare = jiuGeShare + molinShare + sherroShare;
+            const fourProfit = sevenProfit - totalOtherShare;
 
-            let yiChenProfit = remainingProfitForCore * 0.33;
-            let yeZiProfit = remainingProfitForCore * 0.32;
-            let muXuanProfit = remainingProfitForCore * 0.175;
-            let muEnProfit = remainingProfitForCore * 0.175;
+            const yiChenProfit = Math.round(fourProfit * ((Number(profitRatios.yichen) || 0) / 100));
+            const yeZiProfit = Math.round(fourProfit * ((Number(profitRatios.yezi) || 0) / 100));
+            const muXuanProfit = Math.round(fourProfit * ((Number(profitRatios.muxuan) || 0) / 100));
+            const muEnProfit = Math.round(fourProfit * ((Number(profitRatios.muen) || 0) / 100));
 
-            document.getElementById('profit-yichen').innerText = '$' + Math.round(yiChenProfit).toLocaleString();
-            document.getElementById('profit-yezi').innerText = '$' + Math.round(yeZiProfit).toLocaleString();
-            document.getElementById('profit-muxuan').innerText = '$' + Math.round(muXuanProfit).toLocaleString();
-            document.getElementById('profit-muen').innerText = '$' + Math.round(muEnProfit).toLocaleString();
+            latestSettlementSnapshot = {
+                sevenProfit: sevenProfit,
+                fourProfit: fourProfit,
+                revenue: totalCompletedAmount,
+                yichen: yiChenProfit,
+                muxuan: muXuanProfit,
+                yezi: yeZiProfit,
+                muen: muEnProfit,
+                jiuge: jiuGeShare,
+                molin: molinShare,
+                sherro: sherroShare
+            };
 
-            document.getElementById('profit-jiuge').innerText = '$' + Math.round(jiuGeShare).toLocaleString();
-            document.getElementById('profit-molin').innerText = '$' + Math.round(molinShare).toLocaleString();
-            document.getElementById('profit-sherro').innerText = '$' + Math.round(sherroShare).toLocaleString();
+            document.getElementById('profit-seven-total').innerText = '$' + sevenProfit.toLocaleString();
+            document.getElementById('profit-four-total').innerText = '$' + fourProfit.toLocaleString();
+
+            document.getElementById('profit-yichen').innerText = '$' + yiChenProfit.toLocaleString();
+            document.getElementById('profit-yezi').innerText = '$' + yeZiProfit.toLocaleString();
+            document.getElementById('profit-muxuan').innerText = '$' + muXuanProfit.toLocaleString();
+            document.getElementById('profit-muen').innerText = '$' + muEnProfit.toLocaleString();
+
+            document.getElementById('profit-jiuge').innerText = '$' + jiuGeShare.toLocaleString();
+            document.getElementById('profit-molin').innerText = '$' + molinShare.toLocaleString();
+            document.getElementById('profit-sherro').innerText = '$' + sherroShare.toLocaleString();
 
             document.getElementById('stat-count').innerText = totalCompletedCount + ' 筆';
+            document.getElementById('stat-delivered-count').innerText = totalDeliveredCount + ' 筆';
             document.getElementById('stat-points').innerText = trueTotalPoints.toLocaleString() + ' 點'; 
             document.getElementById('stat-cost').innerText = '$' + totalCompletedCost.toLocaleString();
-            document.getElementById('stat-profit').innerText = '$' + totalCompletedProfit.toLocaleString();
+            document.getElementById('stat-delivered-points').innerText = totalDeliveredPoints.toLocaleString() + ' 點';
+            document.getElementById('stat-delivered-cost').innerText = '$' + totalDeliveredCost.toLocaleString();
+            document.getElementById('stat-profit').innerText = '$' + sevenProfit.toLocaleString();
             document.getElementById('stat-amount').innerText = '$' + totalCompletedAmount.toLocaleString();
             
             let dateLabel = '(全部時間)';
@@ -1126,8 +1366,8 @@
             .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => { fetchOrders(); })
             .subscribe();
 
+        syncRatioInputsFromState();
         fetchOrders();
     </script>
 </body>
 </html>
-```[cite: 5]
