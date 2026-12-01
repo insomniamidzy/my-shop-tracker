@@ -35,7 +35,7 @@
         h2 { color: #333; margin: 0; display: flex; align-items: center; gap: 10px; }
         
         .user-select { padding: 6px 12px; border-radius: 6px; border: 1px solid #ccc; font-size: 14px; font-weight: 500; }
-        .tools-zone { display: flex; gap: 15px; align-items: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+        .tools-zone { display: flex; gap: 15px; align-items: center; background: white; padding: 10px 15px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); flex-wrap: wrap; }
         .search-input { padding: 6px 12px; border-radius: 6px; border: 1px solid #ccc; font-size: 14px; width: 250px; outline: none; transition: 0.2s; }
         .search-input:focus { border-color: #0071e3; box-shadow: 0 0 0 2px rgba(0,113,227,0.2); }
 
@@ -43,6 +43,8 @@
         th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #eee; font-size: 14px; }
         th { background-color: #f9f9fb; color: #666; font-weight: 600; }
         tr:hover { background-color: #fafafa; }
+        tr.row-anomaly { background-color: #fffafa; }
+        tr.row-anomaly:hover { background-color: #fff2f2; }
         
         .status-badge { padding: 4px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; display: inline-block; }
         .status-success { background: #e3fbe3; color: #1e7e34; }
@@ -51,6 +53,11 @@
         .status-gift { background: #fdf3e8; color: #e37e00; } 
         .status-server { background: #e8ecef; color: #495057; border: 1px solid #dee2e6; margin-bottom: 4px; }
         .game-badge { background: #fce4ec; color: #c2185b; }
+        .anomaly-badge { padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; display: inline-block; margin-top: 3px; margin-right: 3px; }
+        .anomaly-missing { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
+        .anomaly-diff { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+        .anomaly-pts { background: #ede9fe; color: #5b21b6; border: 1px solid #c4b5fd; }
+        .anomaly-margin { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
         
         .amount-input { width: 70px; padding: 4px 6px; border: 1px solid transparent; border-radius: 4px; font-size: 14px; font-weight: 700; color: #d9383a; background: transparent; transition: 0.2s; outline: none; }
         .amount-input:hover { border-color: #ddd; background: #fff; }
@@ -94,7 +101,6 @@
         .time-text { font-size: 12px; color: #555; }
         .time-date { font-weight: 600; color: #333; }
 
-        /* ✨ 更新的儀表板樣式：不再浮動，改為上方區塊與網格排版 */
         .dashboard {
             background: white;
             padding: 20px 24px;
@@ -166,12 +172,15 @@
                     <input type="checkbox" id="directb-filter" onchange="renderOrders()" style="accent-color: #0d9488; width: 16px; height: 16px;"> 💠 只看直接轉B
                 </label>
 
+                <label style="display: flex; align-items: center; gap: 5px; font-size: 14px; color: #b91c1c; font-weight: 700; cursor: pointer; white-space: nowrap;" title="只顯示未扣成本、扣點不符、成本偏差或毛利異常的訂單">
+                    <input type="checkbox" id="anomaly-filter" onchange="renderOrders()" style="accent-color: #dc2626; width: 16px; height: 16px;"> 🚨 只看成本異常 <span id="anomaly-count-badge" style="background: #fee2e2; color: #b91c1c; padding: 1px 6px; border-radius: 999px; font-size: 12px;">0</span>
+                </label>
+
                 <button onclick="exportToCSV()" class="btn-export">📥 匯出顯示資料</button>
                 <button onclick="openConfigModal()" class="btn-config" style="margin-left: auto;">⚙️ 設定</button>
             </div>
         </div>
 
-        <!-- ✨ 移至上方的儀表板 -->
         <div class="dashboard" id="stats-dashboard" style="display: none;">
             <h4 class="dash-title">
                 <span>📊 畫面結算統計</span>
@@ -179,7 +188,6 @@
             </h4>
             
             <div class="dash-grid">
-                <!-- 左欄：常規點數與訂單數 -->
                 <div class="dash-col">
                     <div class="dash-item"><span>759 點數：</span> <span class="dash-val" id="stat-759">0 單位</span></div>
                     <div class="dash-item"><span>203 點數：</span> <span class="dash-val" id="stat-203">0 單位</span></div>
@@ -187,7 +195,6 @@
                     <div style="border-top: 1px dotted #ccc; margin: 4px 0;"></div>
                     <div class="dash-item"><span>✅ 已完成總量：</span> <span class="dash-val" id="stat-count" style="color: #1e7e34;">0 筆</span></div>
                 </div>
-                <!-- 中欄：精緻化分潤卡片 -->
                 <div class="dash-col" style="background: #ffffff; border: 1px solid #e1e4e8; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
                     <div style="display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #1d1d1f; border-bottom: 2px solid #f2f2f7; padding-bottom: 8px; margin-bottom: 8px;">
                         <span>💰</span> <span>團隊分潤即時結算</span>
@@ -207,7 +214,6 @@
                     <div class="dash-item"><span>Sherro (3.5成) 交辦單：</span> <span class="dash-val" id="profit-sherro" style="color: #e65100;">$0</span></div>
                 </div>
 
-                <!-- 右欄：點數結算與財務總覽 -->
                 <div class="dash-col dash-col-highlight">
                     <div class="dash-item" id="offset-row" style="display: none; color: #e65100;">
                         <span>📝 歷史與校正消耗：</span> <span class="dash-val" id="stat-offset">0 點</span>
@@ -272,7 +278,7 @@
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         let allOrdersData = [];
-        let directBOrderIds = new Set(); // 💠 直接轉B：paid_to_b=true 的訂單 id（欄位未建立時為空集合）
+        let directBOrderIds = new Set();
         let currentlyFilteredOrders = []; 
 
         let archivedPoints = 0;
@@ -293,6 +299,53 @@
             'account': '登入帳號',
             'password': '密碼'
         };
+
+        // 偵測單筆訂單的成本/扣點/毛利異常
+        function detectOrderAnomalies(order) {
+            const anomalies = [];
+            const status = order.status || 'pending';
+            const finalAmt = parseInt(order.final_amount) || 0;
+            const costAmt = parseInt(order.cost) || 0;
+            const expectedPts = calculateOrderPoints(order.item_name, order.extra_gifts);
+            const refCost = Math.round(expectedPts * (2085 / 10200));
+
+            if ((status === 'delivered' || status === 'completed') && expectedPts > 0 && costAmt <= 0) {
+                anomalies.push({
+                    cls: 'anomaly-missing',
+                    label: `⚠️ 未扣成本 (應扣 ${expectedPts.toLocaleString()} 點)`
+                });
+            }
+
+            if (Array.isArray(order.used_cards) && order.used_cards.length > 0 && expectedPts > 0) {
+                const loggedPts = order.used_cards.reduce((sum, c) => sum + (parseInt(c.pts) || 0), 0);
+                if (loggedPts !== expectedPts) {
+                    anomalies.push({
+                        cls: 'anomaly-pts',
+                        label: `🧩 扣點不符 (紀錄 ${loggedPts.toLocaleString()} / 應扣 ${expectedPts.toLocaleString()})`
+                    });
+                }
+            }
+
+            if (costAmt > 0 && refCost > 0) {
+                const diff = Math.abs(costAmt - refCost);
+                const threshold = Math.max(25, Math.round(refCost * 0.08));
+                if (diff > threshold) {
+                    anomalies.push({
+                        cls: 'anomaly-diff',
+                        label: `🔍 成本偏差 (參考約 $${refCost.toLocaleString()})`
+                    });
+                }
+            }
+
+            if (status === 'completed' && finalAmt > 0 && (finalAmt - costAmt) <= 0) {
+                anomalies.push({
+                    cls: 'anomaly-margin',
+                    label: `📉 毛利異常 ($${(finalAmt - costAmt).toLocaleString()})`
+                });
+            }
+
+            return anomalies;
+        }
 
         async function fetchOrders() {
             const isFirstLoad = document.getElementById('orders-body').children.length === 0;
@@ -348,6 +401,10 @@
             const searchTerm = document.getElementById('search-input').value.toLowerCase();
             const startDateStr = document.getElementById('start-date').value;
             const endDateStr = document.getElementById('end-date').value;
+            const dBBox = document.getElementById('directb-filter');
+            const directBOnly = !!(dBBox && dBBox.checked);
+            const anomalyBox = document.getElementById('anomaly-filter');
+            const anomalyOnly = !!(anomalyBox && anomalyBox.checked);
             
             const tbody = document.getElementById('orders-body');
             tbody.innerHTML = ''; 
@@ -369,15 +426,12 @@
             let countEvent2 = 0;
             let countEvent3 = 0;
 
-            currentlyFilteredOrders = allOrdersData.filter(order => {
+            const baseFiltered = allOrdersData.filter(order => {
                 const isIdv = order.game_id === 'identity-v' || !order.game_id || order.game_id === '';
                 if (!isIdv) return false; 
 
                 const currentStatus = order.status || 'pending';
                 const matchStatus = (statusFilter === 'all') || (currentStatus === statusFilter);
-
-                const dBBox = document.getElementById('directb-filter');
-                const directBOnly = !!(dBBox && dBBox.checked);
                 
                 let infoSearchStr = '';
                 if (order.account_info) {
@@ -404,8 +458,23 @@
                 return matchStatus && matchSearch && matchDate && (!directBOnly || order.paid_to_b);
             });
 
+            const anomalyMap = new Map();
+            baseFiltered.forEach(order => {
+                anomalyMap.set(order.id, detectOrderAnomalies(order));
+            });
+
+            const totalAnomalyCount = Array.from(anomalyMap.values()).filter(list => list.length > 0).length;
+            const badgeEl = document.getElementById('anomaly-count-badge');
+            if (badgeEl) badgeEl.textContent = totalAnomalyCount;
+
+            currentlyFilteredOrders = anomalyOnly
+                ? baseFiltered.filter(order => (anomalyMap.get(order.id) || []).length > 0)
+                : baseFiltered;
+
             currentlyFilteredOrders.forEach(order => {
                 const tr = document.createElement('tr');
+                const orderAnomalies = anomalyMap.get(order.id) || [];
+                if (orderAnomalies.length > 0) tr.classList.add('row-anomaly');
                 
                 if (order.status === 'completed') {
                     totalCompletedCount++;
@@ -576,9 +645,14 @@
                     `;
                 }
 
+                const anomalyBadgesHtml = orderAnomalies.length > 0
+                    ? `<div style="margin-top: 4px;">${orderAnomalies.map(a => `<span class="anomaly-badge ${a.cls}">${a.label}</span>`).join('')}</div>`
+                    : '';
+
                 tr.innerHTML = `
                     <td>
                         <strong>${order.order_no || '---'}</strong>
+                        ${anomalyBadgesHtml}
                         ${order.paid_to_b ? `<br><span style="font-size: 11px; background: #ccfbf1; color: #0f766e; padding: 2px 4px; border-radius: 4px; font-weight: 700; display: inline-block; margin-top: 4px;">💠 直接轉B</span>` : ''}
                         ${order.master_order ? `<br><span style="font-size: 11px; background: #eee; padding: 2px 4px; border-radius: 4px; color: #666; display: inline-block; margin-top: 4px;">🔗 併入: ${order.master_order}</span>` : ''}
                     </td>
@@ -1056,3 +1130,4 @@
     </script>
 </body>
 </html>
+```[cite: 5]
