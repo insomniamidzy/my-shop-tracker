@@ -510,8 +510,12 @@ create policy "Allow public access to ledger_records"
         connected: false,
         unopenedSelfCards: 0,
         unopenedCostTotal: 0,
+        unopenedPtsTotal: 0,
         openedSelfCards: 0,
-        openedCostTotal: 0
+        openedCostTotal: 0,
+        openedPtsTotal: 0,
+        openedRemainingPts: 0,
+        stockoutCards: []
     };
     let currentCalculated = {
         accA: 0,
@@ -632,8 +636,11 @@ create policy "Allow public access to ledger_records"
                     connected: true,
                     unopenedSelfCards: Number(data.unopenedSelfCards) || 0,
                     unopenedCostTotal: Number(data.unopenedCostTotal) || 0,
+                    unopenedPtsTotal: Number(data.unopenedPtsTotal) || 0,
                     openedSelfCards: Number(data.openedSelfCards) || 0,
                     openedCostTotal: Number(data.openedCostTotal) || 0,
+                    openedPtsTotal: Number(data.openedPtsTotal) || 0,
+                    openedRemainingPts: Number(data.openedRemainingPts) || 0,
                     stockoutCards: data.stockoutCards || []
                 };
                 if (showNotification) showToast('✅ 已同步 N卡倉庫最新「未開卡」與「已開自用卡」張數！');
@@ -948,15 +955,24 @@ create policy "Allow public access to ledger_records"
 
         let unopenedCards = totalBoughtCards + manualUnopenedAdjust;
         let openedCards = 0;
+        let openedPtsDisplay = 0;
 
         if (warehouseStats.connected) {
             unopenedCards = warehouseStats.unopenedSelfCards + manualUnopenedAdjust;
             openedCards = warehouseStats.openedSelfCards;
+            openedPtsDisplay = warehouseStats.openedPtsTotal > 0
+                ? warehouseStats.openedPtsTotal
+                : (openedCards * POINTS_PER_CARD);
+        } else {
+            openedPtsDisplay = openedCards * POINTS_PER_CARD;
         }
 
-        const unopenedPts = unopenedCards * POINTS_PER_CARD;
+        const unopenedPts = (warehouseStats.connected && warehouseStats.unopenedPtsTotal > 0 && manualUnopenedAdjust === 0)
+            ? warehouseStats.unopenedPtsTotal
+            : (unopenedCards * POINTS_PER_CARD);
+
         const totalPoolPts = warehouseStats.connected
-            ? ((warehouseStats.unopenedSelfCards + warehouseStats.openedSelfCards) * POINTS_PER_CARD) + totalAddedPoints - (totalBoughtCards * POINTS_PER_CARD) - totalBossGiftPts
+            ? (unopenedPts + openedPtsDisplay) + totalAddedPoints - (totalBoughtCards * POINTS_PER_CARD) - totalBossGiftPts
             : totalAddedPoints - totalStockOutPts - totalBossGiftPts;
 
         const totalRemainPoints = totalPoolPts - consumedPts;
@@ -1026,7 +1042,7 @@ create policy "Allow public access to ledger_records"
         });
 
         document.getElementById('wh-unopened-cards').textContent = `${unopenedCards} 張 (${unopenedPts.toLocaleString()} 點)`;
-        document.getElementById('wh-opened-cards').textContent = `${openedCards} 張 (${(openedCards * POINTS_PER_CARD).toLocaleString()} 點)`;
+        document.getElementById('wh-opened-cards').textContent = `${openedCards} 張 (${openedPtsDisplay.toLocaleString()} 點)`;
         document.getElementById('wh-active-remain-pts').textContent = `${activeRemainPts.toLocaleString()} 點`;
         document.getElementById('wh-cost-breakdown').textContent =
             breakdownParts.length > 0 ? breakdownParts.join(' ＋ ') : '目前無庫存批次';
