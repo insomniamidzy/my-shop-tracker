@@ -100,6 +100,9 @@
         .btn-copy:hover { background: #138496; }
         .btn-export { padding: 6px 14px; background: #107c41; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; transition: 0.2s; display: flex; align-items: center; gap: 6px; }
         .btn-export:hover { background: #0b592e; box-shadow: 0 2px 6px rgba(16,124,65,0.2); }
+        .btn-recalc { padding: 6px 14px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; transition: 0.2s; display: flex; align-items: center; gap: 6px; }
+        .btn-recalc:hover { background: #4338ca; box-shadow: 0 2px 6px rgba(79,70,229,0.2); }
+        .btn-recalc:disabled { background: #a5b4fc; cursor: not-allowed; box-shadow: none; }
         .btn-config { padding: 6px 12px; background: #6c757d; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600; transition: 0.2s; }
         .btn-mini { padding: 3px 8px; border-radius: 5px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-size: 11px; font-weight: 700; cursor: pointer; transition: 0.15s; }
         .btn-mini:hover { background: #e2e8f0; }
@@ -192,6 +195,7 @@
                     <input type="checkbox" id="anomaly-filter" onchange="renderOrders()" style="accent-color: #dc2626; width: 16px; height: 16px;"> 🚨 只看成本異常 <span id="anomaly-count-badge" style="background: #fee2e2; color: #b91c1c; padding: 1px 6px; border-radius: 999px; font-size: 12px;">0</span>
                 </label>
 
+                <button id="btn-recalc-topup" onclick="recalculateCurrentListTopupFields()" class="btn-recalc" title="依目前列表訂單的品項與贈品重算 759/203/60 欄位並寫入 Supabase">🔄 一鍵重算目前列表的 759/203/60 欄位</button>
                 <button onclick="exportToCSV()" class="btn-export">📥 匯出顯示資料</button>
                 <button onclick="openConfigModal()" class="btn-config" style="margin-left: auto;">⚙️ 設定</button>
             </div>
@@ -510,6 +514,160 @@
             'account': '登入帳號',
             'password': '密碼'
         };
+
+        function buildOrderTopupFields(itemName, extraGifts, gameId = 'identity-v') {
+            const giftNum = parseInt(extraGifts, 10) || 0;
+            const normalizedGameId = gameId || 'identity-v';
+
+            if (normalizedGameId !== 'identity-v') {
+                return {
+                    topup_759_qty: 0,
+                    topup_203_qty: 0,
+                    topup_60_qty: 0,
+                    topup_special_items: null,
+                    topup_plan_json: {
+                        steps: [],
+                        special: [],
+                        source_item_name: itemName || '',
+                        source_extra_gifts: giftNum
+                    }
+                };
+            }
+
+            let q759 = 0;
+            let q203 = 0;
+            let q60 = giftNum;
+            const special = [];
+
+            const eventMap = new Set([
+                "八週年特惠禮包 (956回聲+5精華)",
+                "八週年優惠禮包1 (1009回聲+3精華)",
+                "八週年優惠禮包2 (3448回聲+7精華)",
+                "八週年優惠禮包3 (6918回聲+15精華)",
+                "八週年禮包大全套 (四款全包)"
+            ]);
+
+            if (itemName) {
+                const parts = String(itemName).split('+').map(s => s.trim()).filter(Boolean);
+                for (const part of parts) {
+                    const qtyMatch = part.match(/[xX*]\s*(\d+)/);
+                    const qty = qtyMatch ? parseInt(qtyMatch[1], 10) : 1;
+                    const baseItem = part.replace(/\s*[xX*]\s*\d+$/, '').trim();
+
+                    if (eventMap.has(baseItem)) {
+                        special.push(`${baseItem} x ${qty}`);
+                        continue;
+                    }
+
+                    const echoMatch = baseItem.match(/(\d+)\s*回聲/);
+                    if (!echoMatch) {
+                        special.push(part);
+                        continue;
+                    }
+
+                    const rawEcho = echoMatch[1];
+                    if (rawEcho === '6072' || rawEcho === '3795') {
+                        special.push(`${rawEcho} 回聲 x ${qty}`);
+                        continue;
+                    }
+
+                    let rem = parseInt(rawEcho, 10) * qty;
+
+                    if (rem >= 759) {
+                        const add759 = Math.floor(rem / 759);
+                        q759 += add759;
+                        rem -= add759 * 759;
+                    }
+                    if (rem >= 203) {
+                        const add203 = Math.floor(rem / 203);
+                        q203 += add203;
+                        rem -= add203 * 203;
+                    }
+                    if (rem >= 60) {
+                        const add60 = Math.floor(rem / 60);
+                        q60 += add60;
+                        rem -= add60 * 60;
+                    }
+                    if (rem > 0) {
+                        special.push(`剩餘 ${rem} 回聲 (來源: ${part})`);
+                    }
+                }
+            }
+
+            return {
+                topup_759_qty: q759,
+                topup_203_qty: q203,
+                topup_60_qty: q60,
+                topup_special_items: special.length > 0 ? special.join(' | ') : null,
+                topup_plan_json: {
+                    steps: [
+                        ...(q759 > 0 ? [{ type: 'echo_759', label: '759 回聲', qty: q759 }] : []),
+                        ...(q203 > 0 ? [{ type: 'echo_203', label: '203 回聲', qty: q203 }] : []),
+                        ...(q60 > 0 ? [{ type: 'echo_60', label: '60 回聲', qty: q60 }] : [])
+                    ],
+                    special,
+                    source_item_name: itemName || '',
+                    source_extra_gifts: giftNum
+                }
+            };
+        }
+
+        async function recalculateCurrentListTopupFields() {
+            if (!currentlyFilteredOrders || currentlyFilteredOrders.length === 0) {
+                alert('⚠️ 目前列表沒有任何訂單可供重算！');
+                return;
+            }
+
+            const targets = currentlyFilteredOrders.filter(o => o && o.id != null);
+            if (!confirm(`【批次重算儲值欄位】\n確定要將目前列表中的 ${targets.length} 筆訂單，依品項與贈品重算 759/203/60 欄位並寫入 Supabase 嗎？`)) {
+                return;
+            }
+
+            const btn = document.getElementById('btn-recalc-topup');
+            const origText = btn ? btn.innerText : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerText = `⏳ 重算中 (0/${targets.length})...`;
+            }
+
+            let successCount = 0;
+            let failCount = 0;
+            let lastErrorMsg = '';
+
+            for (let i = 0; i < targets.length; i++) {
+                const order = targets[i];
+                const fields = buildOrderTopupFields(order.item_name, order.extra_gifts, order.game_id);
+                const { error } = await supabaseClient
+                    .from('orders')
+                    .update(fields)
+                    .eq('id', order.id);
+
+                if (error) {
+                    failCount++;
+                    lastErrorMsg = error.message;
+                } else {
+                    successCount++;
+                    Object.assign(order, fields);
+                }
+
+                if (btn) {
+                    btn.innerText = `⏳ 重算中 (${i + 1}/${targets.length})...`;
+                }
+            }
+
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = origText;
+            }
+
+            renderOrders();
+
+            if (failCount > 0) {
+                alert(`⚠️ 重算完成：成功 ${successCount} 筆、失敗 ${failCount} 筆。\n錯誤訊息：${lastErrorMsg}\n（若提示欄位不存在，請先到 Supabase 執行新增 topup_759_qty / topup_203_qty / topup_60_qty / topup_special_items / topup_plan_json 欄位的 SQL）`);
+            } else {
+                alert(`✅ 已完成 ${successCount} 筆訂單的 759/203/60 欄位重算並寫入 Supabase！`);
+            }
+        }
 
         function detectOrderAnomalies(order) {
             const anomalies = [];
