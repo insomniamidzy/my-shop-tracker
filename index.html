@@ -536,7 +536,7 @@
 
             let q759 = 0;
             let q203 = 0;
-            let q60 = giftNum;
+            let q60 = giftNum; // 60 回聲數量 = 品項中的 60 回聲 + 贈品數
             const special = [];
 
             const eventMap = new Set([
@@ -566,13 +566,17 @@
                     }
 
                     const rawEcho = echoMatch[1];
-                    if (rawEcho === '6072' || rawEcho === '3795') {
-                        special.push(`${rawEcho} 回聲 x ${qty}`);
+                    const totalEcho = parseInt(rawEcho, 10) * qty;
+
+
+                    // 203 回聲：單純只算 203 數量
+                    if (totalEcho % 203 === 0 && totalEcho % 759 !== 0 && totalEcho % 60 !== 0) {
+                        q203 += totalEcho / 203;
                         continue;
                     }
 
-                    let rem = parseInt(rawEcho, 10) * qty;
-
+                    // 759 及其倍數（含 759、3036、3795、15180 等）：全部折算成 759 數量
+                    let rem = totalEcho;
                     if (rem >= 759) {
                         const add759 = Math.floor(rem / 759);
                         q759 += add759;
