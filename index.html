@@ -243,6 +243,12 @@
                     <option value="all">🏦 全部收款帳戶</option>
                     <option value="__unassigned__">⚠️ 未指定帳戶</option>
                 </select>
+                <div style="display: flex; align-items: center; gap: 6px; background: #eef2ff; padding: 4px 10px; border-radius: 6px; border: 1px solid #c7d2fe;">
+                    <span style="font-size: 13px; font-weight: 700; color: #3730a3; white-space: nowrap;">🎮 目前出貨 NetEase：</span>
+                    <select id="active-netease-select" class="user-select" style="border-color: #818cf8; font-weight: 700; color: #1e1b4b;" onchange="updateActiveNeteaseAccount(this)">
+                        <option value="">-- 未設定 --</option>
+                    </select>
+                </div>
 
                 <label style="display: flex; align-items: center; gap: 5px; font-size: 14px; color: #0f766e; font-weight: 600; cursor: pointer; white-space: nowrap;" title="只顯示標記為「直接轉入B帳」的訂單">
                     <input type="checkbox" id="directb-filter" onchange="renderOrders()" style="accent-color: #0d9488; width: 16px; height: 16px;"> 💠 只看直接轉B
@@ -315,7 +321,7 @@
                         </div>
                     </div>
                     <div class="dash-item">
-                        <span>牧宣 (<span id="lbl-ratio-muxuan">17.5</span>%)：</span>
+                        <span>能利姐 (<span id="lbl-ratio-muxuan">17.5</span>%)：</span>
                         <div style="display: flex; align-items: center; gap: 6px;">
                             <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-muxuan" class="ratio-input" oninput="onRatioChange()">%</span>
                             <span class="dash-val" id="profit-muxuan" style="color: #0071e3;">$0</span>
@@ -336,21 +342,21 @@
                         <button type="button" class="ratio-edit-wrap btn-mini" style="display: none; font-size: 10px; padding: 1px 6px;" onclick="resetProfitRatios()">↺ 恢復預設</button>
                     </div>
                     <div class="dash-item">
-                        <span>九歌分潤 (<span id="lbl-ratio-jiuge">40</span>%)：</span>
+                        <span>九歌獎金 (營收 <span id="lbl-ratio-jiuge">2</span>%)：</span>
                         <div style="display: flex; align-items: center; gap: 6px;">
                             <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-jiuge" class="ratio-input" oninput="onRatioChange()">%</span>
                             <span class="dash-val" id="profit-jiuge" style="color: #673ab7;">$0</span>
                         </div>
                     </div>
                     <div class="dash-item">
-                        <span>mo Lin (<span id="lbl-ratio-molin">40</span>%)：</span>
+                        <span>mo Lin (營收 <span id="lbl-ratio-molin">2</span>%)：</span>
                         <div style="display: flex; align-items: center; gap: 6px;">
                             <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-molin" class="ratio-input" oninput="onRatioChange()">%</span>
                             <span class="dash-val" id="profit-molin" style="color: #00796b;">$0</span>
                         </div>
                     </div>
                     <div class="dash-item">
-                        <span>sherro Liao (<span id="lbl-ratio-sherro">35</span>%)：</span>
+                        <span>sherro Liao (營收 <span id="lbl-ratio-sherro">2</span>%)：</span>
                         <div style="display: flex; align-items: center; gap: 6px;">
                             <span class="ratio-edit-wrap" style="display: none;"><input type="number" step="0.1" min="0" max="100" id="inp-ratio-sherro" class="ratio-input" oninput="onRatioChange()">%</span>
                             <span class="dash-val" id="profit-sherro" style="color: #e65100;">$0</span>
@@ -395,14 +401,13 @@
                         <th>訂單編號</th>
                         <th>業務來源</th>
                         <th>轉單</th>
-                        <th>遊戲項目</th> 
                         <th>帳號詳細資訊</th>
                         <th>玩家 / LINE 暱稱</th>
                         <th>購買品項</th>
-                        <th>贈品數 (60)</th>
                         <th>實付金額</th>
                         <th>付款方式</th>
                         <th>收款帳戶</th>
+                        <th>出貨 NetEase</th>
                         <th>訂單狀態</th>
                         <th>完成時間</th>
                         <th>動作</th>
@@ -447,6 +452,40 @@
             '葉子-郵政',
             '葉子-街口',
         ];
+        // 統一管理你們的 NetEase Pay 出貨帳戶清單
+        const NETEASE_ACCOUNTS = [
+            'NetEase - easontsai0129',
+        ];
+
+        function initNeteaseSelect() {
+            const sel = document.getElementById('active-netease-select');
+            if (!sel) return;
+            while (sel.options.length > 1) sel.remove(1);
+            NETEASE_ACCOUNTS.forEach(acc => {
+                const opt = document.createElement('option');
+                opt.value = acc;
+                opt.textContent = acc;
+                sel.appendChild(opt);
+            });
+        }
+
+        async function updateActiveNeteaseAccount(selectEl) {
+            const newAcc = selectEl.value || null;
+            selectEl.disabled = true;
+
+            try {
+                const { error } = await supabaseClient
+                    .from('system_stats')
+                    .update({ active_netease_account: newAcc })
+                    .eq('id', 1);
+
+                if (error) throw error;
+            } catch (err) {
+                alert('❌ 切換 NetEase 帳戶失敗：' + err.message);
+            } finally {
+                selectEl.disabled = false;
+            }
+        }
 
         // 對應上方清單的實際轉帳資訊（請依實際帳戶補齊）
         const ACCOUNT_BANK_INFO = {
@@ -478,13 +517,13 @@
             yezi: 32,
             muxuan: 17.5,
             muen: 17.5,
-            jiuge: 40,
-            molin: 40,
-            sherro: 35
+            jiuge: 2,
+            molin: 2,
+            sherro: 2
         };
         let profitRatios = { ...DEFAULT_PROFIT_RATIOS };
         try {
-            const savedRatios = JSON.parse(localStorage.getItem('studio_profit_ratios') || 'null');
+            const savedRatios = JSON.parse(localStorage.getItem('studio_profit_ratios_v2') || 'null');
             if (savedRatios && typeof savedRatios === 'object') {
                 profitRatios = { ...DEFAULT_PROFIT_RATIOS, ...savedRatios };
             }
@@ -837,6 +876,10 @@
                     if (!statsError && statsData) {
                         archivedPoints = statsData.archived_used_points || 0;
                         manualOffset = statsData.manual_offset_points || 0;
+                        const neteaseSel = document.getElementById('active-netease-select');
+                        if (neteaseSel) {
+                            neteaseSel.value = statsData.active_netease_account || NETEASE_ACCOUNTS[0];
+                        }
                     }
                 } catch (err) {
                     console.error("無法讀取系統校正數據", err);
@@ -844,7 +887,7 @@
 
                 // 2. 分頁迴圈撈取所有第五人格訂單（每次 1,000 筆，突破單次上限）
                 const PAGE_SIZE = 1000;
-                const selectColumns = 'id, order_no, game_id, account_info, department, uid, nickname, server_str, realname_status, item_name, final_amount, cost, used_cards, payment_method, receiving_account, cvs_code, extra_gifts, operator, status, line_name, completed_at, created_at, is_transfer, fb_link, master_order, original_amount, payment_proof_url';
+                const selectColumns = 'id, order_no, game_id, account_info, department, uid, nickname, server_str, realname_status, item_name, final_amount, cost, used_cards, payment_method, receiving_account, cvs_code, extra_gifts, operator, status, line_name, completed_at, created_at, is_transfer, fb_link, master_order, original_amount, payment_proof_url, netease_account';
                 let fetchedOrders = [];
                 let from = 0;
 
@@ -888,7 +931,7 @@
                     while (true) {
                         const { data: dBData, error: dBError } = await supabaseClient
                             .from('orders')
-                            .select('id')
+                            .select('id' )
                             .eq('paid_to_b', true)
                             .order('id', { ascending: false })
                             .range(dBFrom, dBFrom + PAGE_SIZE - 1);
@@ -950,9 +993,9 @@
             let totalDeliveredPoints = 0;
             let totalDeliveredCost = 0;
 
-            let jiuGeTotalProfit = 0;
-            let molinTotalProfit = 0;
-            let sherroTotalProfit = 0;
+            let jiuGeTotalRevenue = 0;
+            let molinTotalRevenue = 0;
+            let sherroTotalRevenue = 0;
 
             let countEvent0 = 0;
             let countEvent1 = 0;
@@ -1033,13 +1076,14 @@
                     totalCompletedCost += (parseInt(order.cost) || 0);
                     count60 += (parseInt(order.extra_gifts) || 0);
 
-                    const orderProfit = (parseInt(order.final_amount) || 0) - (parseInt(order.cost) || 0);
+                    // 2. 在 if (order.status === 'completed') 裡面
+                    const orderRevenue = parseInt(order.final_amount) || 0;
                     if (order.operator === '九歌') {
-                        jiuGeTotalProfit += orderProfit;
+                        jiuGeTotalRevenue += orderRevenue;
                     } else if (order.operator === 'Mo Lin') {
-                        molinTotalProfit += orderProfit;
+                        molinTotalRevenue += orderRevenue;
                     } else if (order.operator === 'Sherro') {
-                        sherroTotalProfit += orderProfit;
+                        sherroTotalRevenue += orderRevenue;
                     }
 
                     const itemName = order.item_name || '';
@@ -1226,6 +1270,10 @@
                     ? `<div style="margin-top: 4px;">${orderAnomalies.map(a => `<span class="anomaly-badge ${a.cls}">${a.label}</span>`).join('')}</div>`
                     : '';
 
+                const neteaseBadgeHtml = order.netease_account
+                    ? `<span class="status-badge" style="background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe;">${order.netease_account}</span>`
+                    : `<span style="color: #ccc;">---</span>`;
+
                 tr.innerHTML = `
                     <td>
                         <strong>${order.order_no || '---'}</strong>
@@ -1235,11 +1283,9 @@
                     </td>
                     <td>${operatorBadge}</td>
                     <td>${transferHtml}</td>
-                    <td><span class="status-badge game-badge">${displayGameName}</span></td> 
                     <td>${dynamicInfoHtml}</td>
                     <td>${playerNameHtml}</td> 
                     <td>${order.item_name || '---'}</td>
-                    <td><span class="status-badge status-gift">🎁 +${order.extra_gifts || 0}</span></td>
                     <td>
                         <div style="display: flex; align-items: center; gap: 4px;">
                             <span style="color: #d9383a; font-weight: 700;">$</span>
@@ -1250,6 +1296,7 @@
                     </td>
                     <td>${paymentCellHtml}</td>
                     <td>${accountDropdownHtml}</td>
+                    <td>${neteaseBadgeHtml}</td>
                     <td>${statusDropdownHtml}</td> 
                     <td>${completedAtHtml}</td>
                     <td>${finalActionHtml}</td>
@@ -1277,9 +1324,10 @@
             const totalCompletedProfit = totalCompletedAmount - totalCompletedCost;
             const sevenProfit = totalCompletedProfit;
 
-            const jiuGeShare = Math.round(jiuGeTotalProfit * ((Number(profitRatios.jiuge) || 0) / 100));
-            const molinShare = Math.round(molinTotalProfit * ((Number(profitRatios.molin) || 0) / 100));
-            const sherroShare = Math.round(sherroTotalProfit * ((Number(profitRatios.sherro) || 0) / 100));
+            // 3. 結算計算處（以營收 × 2% 計算，並從七人總毛利扣除後得出四人可分配池）
+            const jiuGeShare = Math.round(jiuGeTotalRevenue * ((Number(profitRatios.jiuge) || 0) / 100));
+            const molinShare = Math.round(molinTotalRevenue * ((Number(profitRatios.molin) || 0) / 100));
+            const sherroShare = Math.round(sherroTotalRevenue * ((Number(profitRatios.sherro) || 0) / 100));
 
             const totalOtherShare = jiuGeShare + molinShare + sherroShare;
             const fourProfit = sevenProfit - totalOtherShare;
@@ -1349,7 +1397,7 @@
                 return;
             }
 
-            const headers = ["訂單編號", "業務來源", "是否轉單", "遊戲項目", "帳號詳細資訊", "玩家暱稱", "LINE/IG名稱", "FB連結", "購買品項", "贈品數 (60)", "實付金額", "付款方式", "收款帳戶", "訂單狀態", "完成/扣點時間 (UTC+8)"];
+            const headers = ["訂單編號", "業務來源", "是否轉單", "遊戲項目", "帳號詳細資訊", "玩家暱稱", "LINE/IG名稱", "FB連結", "購買品項", "贈品數 (60)", "實付金額", "付款方式", "收款帳戶", "訂單狀態", "完成/扣點時間 (UTC+8)", "出貨 NetEase 帳戶"];
             const statusMap = { 'pending': '未付款', 'paid': '已付款', 'completed': '已完成', 'contacting': '找人中', 'cancelled': '已取消' };
 
             const rows = currentlyFilteredOrders.map(order => {
@@ -1366,6 +1414,7 @@
                 return [
                     `\t${order.order_no || '---'}`, 
                     order.operator || "一般",
+                    order.netease_account || "未指定",
                     order.is_transfer ? "是" : "否",
                     displayGameName,
                     infoStr,      
@@ -1831,6 +1880,8 @@
             .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => { fetchOrders(); })
             .subscribe();
 
+        syncRatioInputsFromState();
+        initNeteaseSelect();
         syncRatioInputsFromState();
         fetchOrders();
     </script>
