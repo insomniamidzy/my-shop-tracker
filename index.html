@@ -156,6 +156,54 @@
         .points-text { color: #8e44ad; font-weight: 800; }
         
         .dynamic-info-container { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+        /* 讓桌面畫面完整容納 14 欄，不切邊 */
+        body { padding: 12px; }
+        .container { max-width: 100%; }
+
+        .table-wrapper {
+            width: 100%;
+            overflow-x: auto;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            background: white;
+        }
+
+        #orders-table {
+            width: 100%;
+            border-collapse: collapse;
+            box-shadow: none;
+            table-layout: auto;
+        }
+
+        #orders-table th,
+        #orders-table td {
+            padding: 8px 6px;
+            font-size: 12.5px;
+            vertical-align: middle;
+        }
+
+        #orders-table th {
+            white-space: nowrap;
+        }
+
+        /* 限制下拉選單與按鈕寬度，避免把右邊擠出畫面 */
+        #orders-table .status-dropdown {
+            max-width: 125px;
+            padding: 4px 4px;
+            font-size: 12px;
+            text-overflow: ellipsis;
+        }
+
+        #orders-table .amount-input {
+            width: 58px;
+            font-size: 13px;
+        }
+
+        #orders-table .btn-copy {
+            padding: 5px 6px;
+            font-size: 11px;
+            white-space: nowrap;
+        }
     </style>
 </head>
 <body>
@@ -191,6 +239,10 @@
                     <option value="bank">🏦 銀行轉帳 / 網銀 (bank)</option>
                     <option value="nocard">🏪 超商 / 無卡存款 (nocard)</option>
                 </select>
+                <select id="account-filter" class="user-select" onchange="renderOrders()">
+                    <option value="all">🏦 全部收款帳戶</option>
+                    <option value="__unassigned__">⚠️ 未指定帳戶</option>
+                </select>
 
                 <label style="display: flex; align-items: center; gap: 5px; font-size: 14px; color: #0f766e; font-weight: 600; cursor: pointer; white-space: nowrap;" title="只顯示標記為「直接轉入B帳」的訂單">
                     <input type="checkbox" id="directb-filter" onchange="renderOrders()" style="accent-color: #0d9488; width: 16px; height: 16px;"> 💠 只看直接轉B
@@ -222,7 +274,7 @@
                     <div class="dash-item"><span>📦 已派發筆數：</span> <span class="dash-val" id="stat-delivered-count" style="color: #0071e3;">0 筆</span></div>
                 </div>
 
-                <!-- 中欄：可調比例團隊分潤卡片（對齊結算表結構） -->
+                <!-- 中欄：可調比例團隊分潤卡片 -->
                 <div class="dash-col" style="background: #ffffff; border: 1px solid #e1e4e8; box-shadow: 0 2px 8px rgba(0,0,0,0.03);">
                     <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 14px; font-weight: 700; color: #1d1d1f; border-bottom: 2px solid #f2f2f7; padding-bottom: 8px; margin-bottom: 4px;">
                         <span>💰 團隊分潤即時結算</span>
@@ -232,7 +284,6 @@
                         </div>
                     </div>
 
-                    <!-- 結算表三大總指標 -->
                     <div style="background: #fefce8; border: 1px solid #fde047; border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px;">
                         <div class="dash-item">
                             <span style="font-weight: 700; color: #854d0e;">🏆 七人利潤 (總毛利)：</span>
@@ -337,27 +388,30 @@
         
         <div id="loading">最新對帳資料載入中...</div>
 
-        <table id="orders-table" style="display: none;">
-            <thead>
-                <tr>
-                    <th>訂單編號</th>
-                    <th>業務來源</th>
-                    <th>轉單</th>
-                    <th>遊戲項目</th> 
-                    <th>帳號詳細資訊</th>
-                    <th>玩家 / LINE 暱稱</th>
-                    <th>購買品項</th>
-                    <th>贈品數 (60)</th>
-                    <th>實付金額</th>
-                    <th>付款方式</th>
-                    <th>訂單狀態</th>
-                    <th>完成時間</th>
-                    <th>動作</th>
-                </tr>
-            </thead>
-            <tbody id="orders-body">
-            </tbody>
-        </table>
+        <div class="table-wrapper">
+            <table id="orders-table" style="display: none;">
+                <thead>
+                    <tr>
+                        <th>訂單編號</th>
+                        <th>業務來源</th>
+                        <th>轉單</th>
+                        <th>遊戲項目</th> 
+                        <th>帳號詳細資訊</th>
+                        <th>玩家 / LINE 暱稱</th>
+                        <th>購買品項</th>
+                        <th>贈品數 (60)</th>
+                        <th>實付金額</th>
+                        <th>付款方式</th>
+                        <th>收款帳戶</th>
+                        <th>訂單狀態</th>
+                        <th>完成時間</th>
+                        <th>動作</th>
+                    </tr>
+                </thead>
+                <tbody id="orders-body">
+                </tbody>
+            </table>
+        </div>
     </div>
 
     <div id="config-modal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 1000; padding: 20px; box-sizing: border-box;">
@@ -384,6 +438,39 @@
 
         let archivedPoints = 0;
         let manualOffset = 0;
+
+        // ==========================================
+        // 統一管理收款帳戶與銀行轉帳資訊對照表
+        // ==========================================
+        const RECEIVING_ACCOUNTS = [
+            '以晨-永豐',
+            '葉子-郵政',
+            '葉子-街口',
+        ];
+
+        // 對應上方清單的實際轉帳資訊（請依實際帳戶補齊）
+        const ACCOUNT_BANK_INFO = {
+            '以晨-永豐': { bank: '永豐商銀(807)', account: '0020501800432658', name: '蔡*晨' },
+            '葉子-郵政': { bank: '中華郵政 (700)', account: '00013131278154', name: '葉*妤' },
+            '葉子-街口': { bank: '街口支付 (396)', account: '911449648', name: '葉*魚' },
+        };
+
+        function initAccountFilter() {
+            const filterEl = document.getElementById('account-filter');
+            if (!filterEl) return;
+
+            while (filterEl.options.length > 2) {
+                filterEl.remove(2);
+            }
+            RECEIVING_ACCOUNTS.forEach(acc => {
+                const opt = document.createElement('option');
+                opt.value = acc;
+                opt.textContent = `🏦 ${acc}`;
+                filterEl.appendChild(opt);
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', initAccountFilter);
 
         // 可自訂分潤比例設定 (百分比數值，例如 33 代表 33%)
         const DEFAULT_PROFIT_RATIOS = {
@@ -479,7 +566,6 @@
             renderOrders();
         }
 
-        // 一鍵複製對齊試算表欄位順序的結算列
         function copySettlementRow(btn) {
             const s = latestSettlementSnapshot;
             const rowValues = [
@@ -541,7 +627,7 @@
 
             let q759 = 0;
             let q203 = 0;
-            let q60 = giftNum; // 60 回聲數量 = 品項中的 60 回聲 + 贈品數
+            let q60 = giftNum;
             const special = [];
 
             const eventMap = new Set([
@@ -573,14 +659,11 @@
                     const rawEcho = echoMatch[1];
                     const totalEcho = parseInt(rawEcho, 10) * qty;
 
-
-                    // 203 回聲：單純只算 203 數量
                     if (totalEcho % 203 === 0 && totalEcho % 759 !== 0 && totalEcho % 60 !== 0) {
                         q203 += totalEcho / 203;
                         continue;
                     }
 
-                    // 759 及其倍數（含 759、3036、3795、15180 等）：全部折算成 759 數量
                     let rem = totalEcho;
                     if (rem >= 759) {
                         const add759 = Math.floor(rem / 759);
@@ -672,7 +755,7 @@
             renderOrders();
 
             if (failCount > 0) {
-                alert(`⚠️ 重算完成：成功 ${successCount} 筆、失敗 ${failCount} 筆。\n錯誤訊息：${lastErrorMsg}\n（若提示欄位不存在，請先到 Supabase 執行新增 topup_759_qty / topup_203_qty / topup_60_qty / topup_special_items / topup_plan_json 欄位的 SQL）`);
+                alert(`⚠️ 重算完成：成功 ${successCount} 筆、失敗 ${failCount} 筆。\n錯誤訊息：${lastErrorMsg}`);
             } else {
                 alert(`✅ 已完成 ${successCount} 筆訂單的 759/203/60 欄位重算並寫入 Supabase！`);
             }
@@ -748,7 +831,7 @@
 
             const { data, error } = await supabaseClient
                 .from('orders')
-                .select('id, order_no, game_id, account_info, department, uid, nickname, server_str, realname_status, item_name, final_amount, cost ,used_cards, payment_method, extra_gifts, operator, status, line_name, completed_at, created_at, is_transfer, fb_link, master_order, original_amount, payment_proof_url')
+                .select('id, order_no, game_id, account_info, department, uid, nickname, server_str, realname_status, item_name, final_amount, cost, used_cards, payment_method, receiving_account, cvs_code, extra_gifts, operator, status, line_name, completed_at, created_at, is_transfer, fb_link, master_order, original_amount, payment_proof_url')
                 .or('game_id.eq.identity-v,game_id.is.null') 
                 .order('id', { ascending: false });
 
@@ -774,382 +857,428 @@
         }
 
         function renderOrders() {
-    const statusFilter = document.getElementById('status-filter').value;
-    const paymentFilterEl = document.getElementById('payment-filter');
-    const paymentFilter = paymentFilterEl ? paymentFilterEl.value : 'all';
-    const searchTerm = document.getElementById('search-input').value.toLowerCase();
-    const startDateStr = document.getElementById('start-date').value;
-    const endDateStr = document.getElementById('end-date').value;
-    const dBBox = document.getElementById('directb-filter');
-    const directBOnly = !!(dBBox && dBBox.checked);
-    const anomalyBox = document.getElementById('anomaly-filter');
-    const anomalyOnly = !!(anomalyBox && anomalyBox.checked);
+            const statusFilter = document.getElementById('status-filter').value;
+            const paymentFilterEl = document.getElementById('payment-filter');
+            const paymentFilter = paymentFilterEl ? paymentFilterEl.value : 'all';
+            const accountFilterEl = document.getElementById('account-filter');
+            const accountFilter = accountFilterEl ? accountFilterEl.value : 'all';
 
-    const tbody = document.getElementById('orders-body');
-    tbody.innerHTML = '';
+            const searchTerm = document.getElementById('search-input').value.toLowerCase();
+            const startDateStr = document.getElementById('start-date').value;
+            const endDateStr = document.getElementById('end-date').value;
+            const dBBox = document.getElementById('directb-filter');
+            const directBOnly = !!(dBBox && dBBox.checked);
+            const anomalyBox = document.getElementById('anomaly-filter');
+            const anomalyOnly = !!(anomalyBox && anomalyBox.checked);
 
-    let count759 = 0;
-    let count203 = 0;
-    let count60 = 0;
-    let eventPoints = 0;
-    let totalCompletedCount = 0;
-    let totalCompletedAmount = 0;
-    let totalCompletedCost = 0;
+            const tbody = document.getElementById('orders-body');
+            tbody.innerHTML = '';
 
-    let totalDeliveredCount = 0;
-    let totalDeliveredPoints = 0;
-    let totalDeliveredCost = 0;
+            let count759 = 0;
+            let count203 = 0;
+            let count60 = 0;
+            let eventPoints = 0;
+            let totalCompletedCount = 0;
+            let totalCompletedAmount = 0;
+            let totalCompletedCost = 0;
 
-    let jiuGeTotalProfit = 0;
-    let molinTotalProfit = 0;
-    let sherroTotalProfit = 0;
+            let totalDeliveredCount = 0;
+            let totalDeliveredPoints = 0;
+            let totalDeliveredCost = 0;
 
-    let countEvent0 = 0;
-    let countEvent1 = 0;
-    let countEvent2 = 0;
-    let countEvent3 = 0;
+            let jiuGeTotalProfit = 0;
+            let molinTotalProfit = 0;
+            let sherroTotalProfit = 0;
 
-    const baseFiltered = allOrdersData.filter(order => {
-        const isIdv = order.game_id === 'identity-v' || !order.game_id || order.game_id === '';
-        if (!isIdv) return false;
+            let countEvent0 = 0;
+            let countEvent1 = 0;
+            let countEvent2 = 0;
+            let countEvent3 = 0;
 
-        const currentStatus = order.status || 'pending';
-        const matchStatus = (statusFilter === 'all') || (currentStatus === statusFilter);
+            const baseFiltered = allOrdersData.filter(order => {
+                const isIdv = order.game_id === 'identity-v' || !order.game_id || order.game_id === '';
+                if (!isIdv) return false;
 
-        const orderPayment = String(order.payment_method || '').trim().toLowerCase();
-        const matchPayment = (paymentFilter === 'all') || (orderPayment === paymentFilter);
+                const currentStatus = order.status || 'pending';
+                const matchStatus = (statusFilter === 'all') || (currentStatus === statusFilter);
 
-        let infoSearchStr = '';
-        if (order.account_info) {
-            const infoObj = typeof order.account_info === 'string' ? JSON.parse(order.account_info) : order.account_info;
-            infoSearchStr = Object.values(infoObj).join(' ');
-        }
+                const orderPayment = String(order.payment_method || '').trim().toLowerCase();
+                const matchPayment = (paymentFilter === 'all')
+                    || (paymentFilter === 'nocard' ? orderPayment.startsWith('nocard') : orderPayment === paymentFilter);
 
-        const searchString = `${order.order_no} ${order.uid} ${order.nickname} ${order.line_name} ${infoSearchStr} ${order.game_id} ${order.operator || ''}`.toLowerCase();
-        const matchSearch = searchString.includes(searchTerm);
+                const orderAccount = String(order.receiving_account || '').trim();
+                let matchAccount = true;
+                if (accountFilter === '__unassigned__') {
+                    matchAccount = (orderAccount === '');
+                } else if (accountFilter !== 'all') {
+                    matchAccount = (orderAccount === accountFilter);
+                }
 
-        let matchDate = true;
-        if (startDateStr || endDateStr) {
-            const dateString = order.completed_at || order.created_at;
-            if (dateString) {
-                const localDate = new Date(dateString);
-                const taiwanDateStr = localDate.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+                let infoSearchStr = '';
+                if (order.account_info) {
+                    const infoObj = typeof order.account_info === 'string' ? JSON.parse(order.account_info) : order.account_info;
+                    infoSearchStr = Object.values(infoObj).join(' ');
+                }
 
-                if (startDateStr && taiwanDateStr < startDateStr) matchDate = false;
-                if (endDateStr && taiwanDateStr > endDateStr) matchDate = false;
-            } else {
-                matchDate = false;
-            }
-        }
-        return matchStatus && matchPayment && matchSearch && matchDate && (!directBOnly || order.paid_to_b);
-    });
+                const searchString = `${order.order_no} ${order.uid} ${order.nickname} ${order.line_name} ${infoSearchStr} ${order.game_id} ${order.operator || ''} ${orderAccount} ${order.cvs_code || ''}`.toLowerCase();
+                const matchSearch = searchString.includes(searchTerm);
 
-    const anomalyMap = new Map();
-    baseFiltered.forEach(order => {
-        anomalyMap.set(order.id, detectOrderAnomalies(order));
-    });
+                let matchDate = true;
+                if (startDateStr || endDateStr) {
+                    const dateString = order.completed_at || order.created_at;
+                    if (dateString) {
+                        const localDate = new Date(dateString);
+                        const taiwanDateStr = localDate.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
 
-    const totalAnomalyCount = Array.from(anomalyMap.values()).filter(list => list.length > 0).length;
-    const badgeEl = document.getElementById('anomaly-count-badge');
-    if (badgeEl) badgeEl.textContent = totalAnomalyCount;
-
-    currentlyFilteredOrders = anomalyOnly
-        ? baseFiltered.filter(order => (anomalyMap.get(order.id) || []).length > 0)
-        : baseFiltered;
-
-    currentlyFilteredOrders.forEach(order => {
-        const tr = document.createElement('tr');
-        const orderAnomalies = anomalyMap.get(order.id) || [];
-        if (orderAnomalies.length > 0) tr.classList.add('row-anomaly');
-
-        if (order.status === 'delivered') {
-            totalDeliveredCount++;
-            totalDeliveredPoints += calculateOrderPoints(order.item_name, order.extra_gifts);
-            totalDeliveredCost += (parseInt(order.cost) || 0);
-        }
-
-        if (order.status === 'completed') {
-            totalCompletedCount++;
-            totalCompletedAmount += (parseInt(order.final_amount) || 0);
-            totalCompletedCost += (parseInt(order.cost) || 0);
-            count60 += (parseInt(order.extra_gifts) || 0);
-
-            const orderProfit = (parseInt(order.final_amount) || 0) - (parseInt(order.cost) || 0);
-            if (order.operator === '九歌') {
-                jiuGeTotalProfit += orderProfit;
-            } else if (order.operator === 'Mo Lin') {
-                molinTotalProfit += orderProfit;
-            } else if (order.operator === 'Sherro') {
-                sherroTotalProfit += orderProfit;
-            }
-
-            const itemName = order.item_name || '';
-            const items = itemName.split('+').map(i => i.trim());
-
-            const eventPointsMap = {
-                "八週年特惠禮包 (956回聲+5精華)": 1220,
-                "八週年優惠禮包1 (1009回聲+3精華)": 1840,
-                "八週年優惠禮包2 (3448回聲+7精華)": 6100,
-                "八週年優惠禮包3 (6918回聲+15精華)": 12000,
-                "八週年禮包大全套 (四款全包)": 21160
-            };
-
-            items.forEach(item => {
-                const qtyMatch = item.match(/[xX*]\s*(\d+)/);
-                const qty = qtyMatch ? parseInt(qtyMatch[1]) : 1;
-                const baseItemName = item.replace(/\s*[xX*]\s*\d+$/, '').trim();
-
-                if (baseItemName.includes('八週年')) {
-                    if (eventPointsMap[baseItemName]) {
-                        eventPoints += eventPointsMap[baseItemName] * qty;
-
-                        if (baseItemName.includes('特惠禮包')) countEvent0 += qty;
-                        else if (baseItemName.includes('優惠禮包1')) countEvent1 += qty;
-                        else if (baseItemName.includes('優惠禮包2')) countEvent2 += qty;
-                        else if (baseItemName.includes('優惠禮包3')) countEvent3 += qty;
-                        else if (baseItemName.includes('大全套')) {
-                            countEvent0 += qty;
-                            countEvent1 += qty;
-                            countEvent2 += qty;
-                            countEvent3 += qty;
-                        }
-                    }
-                } else {
-                    const echoMatch = item.match(/(\d+)\s*回聲/);
-                    if (echoMatch) {
-                        const baseEcho = parseInt(echoMatch[1]);
-                        if (baseEcho % 759 === 0) {
-                            count759 += (baseEcho / 759) * qty;
-                        } else if (baseEcho === 203) {
-                            count203 += qty;
-                        } else if (baseEcho % 60 === 0) {
-                            count60 += (baseEcho / 60) * qty;
-                        }
+                        if (startDateStr && taiwanDateStr < startDateStr) matchDate = false;
+                        if (endDateStr && taiwanDateStr > endDateStr) matchDate = false;
+                    } else {
+                        matchDate = false;
                     }
                 }
+                return matchStatus && matchPayment && matchAccount && matchSearch && matchDate && (!directBOnly || order.paid_to_b);
             });
-        }
 
-        let operatorBadge = '<span style="color: #999;">一般</span>';
-        if (order.operator === '九歌') {
-            operatorBadge = '<span class="status-badge" style="background: #673ab7; color: white;">💼 九歌</span>';
-        } else if (order.operator === 'Mo Lin') {
-            operatorBadge = '<span class="status-badge" style="background: #00796b; color: white;">💼 Mo Lin</span>';
-        } else if (order.operator === 'Sherro') {
-            operatorBadge = '<span class="status-badge" style="background: #e65100; color: white;">💼 Sherro</span>';
-        } else if (order.operator) {
-            operatorBadge = `<span class="status-badge status-server">${order.operator}</span>`;
-        }
+            const anomalyMap = new Map();
+            baseFiltered.forEach(order => {
+                anomalyMap.set(order.id, detectOrderAnomalies(order));
+            });
 
-        const currentStatus = order.status || 'pending';
-        const statusDropdownHtml = `
-            <select class="status-dropdown" data-id="${order.id}" onchange="updateOrderStatus(this)">
-                <option value="pending" ${currentStatus === 'pending' ? 'selected' : ''}>🟡 未付款</option>
-                <option value="checking" ${currentStatus === 'checking' ? 'selected' : ''}>⏳ 待對帳(已附圖)</option>
-                <option value="delivered" ${currentStatus === 'delivered' ? 'selected' : ''}>📦 已派發(待查帳)</option>
-                <option value="completed" ${currentStatus === 'completed' ? 'selected' : ''}>✅ 已完成(入帳結案)</option>
-                <option value="merged" ${currentStatus === 'merged' ? 'selected' : ''}>🔗 合併副單</option>
-                <option value="cancelled" ${currentStatus === 'cancelled' ? 'selected' : ''}>🔴 已取消</option>
-            </select>
-        `;
+            const totalAnomalyCount = Array.from(anomalyMap.values()).filter(list => list.length > 0).length;
+            const badgeEl = document.getElementById('anomaly-count-badge');
+            if (badgeEl) badgeEl.textContent = totalAnomalyCount;
 
-        const playerNameHtml = `
-            <div class="player-info">
-                <strong>🎮 ${order.nickname || '---'}</strong>
-                <span class="line-name">💬 ${order.line_name || '未綁定 LINE'}</span>
-                ${order.fb_link ? `<a href="${order.fb_link}" target="_blank" class="fb-link">🔗 查看 FB 主頁</a>` : ''}
-            </div>
-        `;
+            currentlyFilteredOrders = anomalyOnly
+                ? baseFiltered.filter(order => (anomalyMap.get(order.id) || []).length > 0)
+                : baseFiltered;
 
-        let completedAtHtml = '<span style="color: #ccc;">---</span>';
-        if (order.completed_at) {
-            const dateObj = new Date(order.completed_at);
-            const monthDay = dateObj.toLocaleDateString('zh-TW', { month: '2-digit', day: '2-digit' });
-            const time = dateObj.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
-            completedAtHtml = `<div class="time-text"><span class="time-date">${monthDay}</span><br>${time}</div>`;
-        }
+            currentlyFilteredOrders.forEach(order => {
+                const tr = document.createElement('tr');
+                const orderAnomalies = anomalyMap.get(order.id) || [];
+                if (orderAnomalies.length > 0) tr.classList.add('row-anomaly');
 
-        const isTransferChecked = order.is_transfer ? 'checked' : '';
-        const transferHtml = `
-            <div style="text-align: center;">
-                <input type="checkbox" class="transfer-checkbox" 
-                       data-id="${order.id}" data-item="${order.item_name}" 
-                       ${isTransferChecked} onchange="handleTransferToggle(this)">
-            </div>
-        `;
+                if (order.status === 'delivered') {
+                    totalDeliveredCount++;
+                    totalDeliveredPoints += calculateOrderPoints(order.item_name, order.extra_gifts);
+                    totalDeliveredCost += (parseInt(order.cost) || 0);
+                }
 
-        const displayGameName = gameNameMap[order.game_id] || order.game_id || '第五人格(舊單)';
+                if (order.status === 'completed') {
+                    totalCompletedCount++;
+                    totalCompletedAmount += (parseInt(order.final_amount) || 0);
+                    totalCompletedCost += (parseInt(order.cost) || 0);
+                    count60 += (parseInt(order.extra_gifts) || 0);
 
-        let dynamicInfoHtml = '<div class="dynamic-info-container">';
-        if (order.account_info) {
-            let infoObj = {};
-            try { infoObj = typeof order.account_info === 'string' ? JSON.parse(order.account_info) : order.account_info; }
-            catch (e) { console.error("JSON 解析錯誤", e); }
+                    const orderProfit = (parseInt(order.final_amount) || 0) - (parseInt(order.cost) || 0);
+                    if (order.operator === '九歌') {
+                        jiuGeTotalProfit += orderProfit;
+                    } else if (order.operator === 'Mo Lin') {
+                        molinTotalProfit += orderProfit;
+                    } else if (order.operator === 'Sherro') {
+                        sherroTotalProfit += orderProfit;
+                    }
 
-            for (const [key, val] of Object.entries(infoObj)) {
-                const displayKey = infoKeyMap[key] || key;
-                dynamicInfoHtml += `<span class="status-badge status-server">${displayKey}: <code>${val}</code></span>`;
+                    const itemName = order.item_name || '';
+                    const items = itemName.split('+').map(i => i.trim());
+
+                    const eventPointsMap = {
+                        "八週年特惠禮包 (956回聲+5精華)": 1220,
+                        "八週年優惠禮包1 (1009回聲+3精華)": 1840,
+                        "八週年優惠禮包2 (3448回聲+7精華)": 6100,
+                        "八週年優惠禮包3 (6918回聲+15精華)": 12000,
+                        "八週年禮包大全套 (四款全包)": 21160
+                    };
+
+                    items.forEach(item => {
+                        const qtyMatch = item.match(/[xX*]\s*(\d+)/);
+                        const qty = qtyMatch ? parseInt(qtyMatch[1]) : 1;
+                        const baseItemName = item.replace(/\s*[xX*]\s*\d+$/, '').trim();
+
+                        if (baseItemName.includes('八週年')) {
+                            if (eventPointsMap[baseItemName]) {
+                                eventPoints += eventPointsMap[baseItemName] * qty;
+
+                                if (baseItemName.includes('特惠禮包')) countEvent0 += qty;
+                                else if (baseItemName.includes('優惠禮包1')) countEvent1 += qty;
+                                else if (baseItemName.includes('優惠禮包2')) countEvent2 += qty;
+                                else if (baseItemName.includes('優惠禮包3')) countEvent3 += qty;
+                                else if (baseItemName.includes('大全套')) {
+                                    countEvent0 += qty;
+                                    countEvent1 += qty;
+                                    countEvent2 += qty;
+                                    countEvent3 += qty;
+                                }
+                            }
+                        } else {
+                            const echoMatch = item.match(/(\d+)\s*回聲/);
+                            if (echoMatch) {
+                                const baseEcho = parseInt(echoMatch[1]);
+                                if (baseEcho % 759 === 0) {
+                                    count759 += (baseEcho / 759) * qty;
+                                } else if (baseEcho === 203) {
+                                    count203 += qty;
+                                } else if (baseEcho % 60 === 0) {
+                                    count60 += (baseEcho / 60) * qty;
+                                }
+                            }
+                        }
+                    });
+                }
+
+                let operatorBadge = '<span style="color: #999;">一般</span>';
+                if (order.operator === '九歌') {
+                    operatorBadge = '<span class="status-badge" style="background: #673ab7; color: white;">💼 九歌</span>';
+                } else if (order.operator === 'Mo Lin') {
+                    operatorBadge = '<span class="status-badge" style="background: #00796b; color: white;">💼 Mo Lin</span>';
+                } else if (order.operator === 'Sherro') {
+                    operatorBadge = '<span class="status-badge" style="background: #e65100; color: white;">💼 Sherro</span>';
+                } else if (order.operator) {
+                    operatorBadge = `<span class="status-badge status-server">${order.operator}</span>`;
+                }
+
+                // 付款方式 + 無卡超商代碼輸入框
+                const pmStr = String(order.payment_method || '').trim().toLowerCase();
+                const isNocard = pmStr.startsWith('nocard');
+                const cvsStoreLabel = pmStr === 'nocard_711' ? '7-11'
+                    : pmStr === 'nocard_family' ? '全家'
+                    : '無卡';
+
+                const paymentCellHtml = isNocard
+                    ? `
+                        <span class="status-badge status-info">🏪 無卡 (${cvsStoreLabel})</span>
+                        <div style="display: flex; align-items: center; gap: 4px; margin-top: 6px;">
+                            <input type="text" id="cvs-code-${order.id}" value="${order.cvs_code || ''}"
+                                   placeholder="貼上超商代碼"
+                                   style="width: 115px; padding: 4px 6px; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 4px;">
+                            <button class="btn-save-amount" onclick="saveCvsCode('${order.id}')" title="儲存代碼">💾</button>
+                        </div>
+                      `
+                    : `<span class="status-badge status-info">${order.payment_method || '---'}</span>`;
+
+                const currentAccount = order.receiving_account || '';
+                const accountOptionsHtml = RECEIVING_ACCOUNTS.map(acc =>
+                    `<option value="${acc}" ${currentAccount === acc ? 'selected' : ''}>${acc}</option>`
+                ).join('');
+                const extraOptionHtml = (currentAccount && !RECEIVING_ACCOUNTS.includes(currentAccount))
+                    ? `<option value="${currentAccount}" selected>${currentAccount}</option>`
+                    : '';
+                const accountDropdownHtml = `
+                    <select class="status-dropdown" data-id="${order.id}" onchange="updateReceivingAccount(this)">
+                        <option value="">-- 未指定 --</option>
+                        ${accountOptionsHtml}
+                        ${extraOptionHtml}
+                    </select>
+                `;
+
+                const currentStatus = order.status || 'pending';
+                const statusDropdownHtml = `
+                    <select class="status-dropdown" data-id="${order.id}" onchange="updateOrderStatus(this)">
+                        <option value="pending" ${currentStatus === 'pending' ? 'selected' : ''}>🟡 未付款</option>
+                        <option value="checking" ${currentStatus === 'checking' ? 'selected' : ''}>⏳ 待對帳(已附圖)</option>
+                        <option value="delivered" ${currentStatus === 'delivered' ? 'selected' : ''}>📦 已派發(待查帳)</option>
+                        <option value="completed" ${currentStatus === 'completed' ? 'selected' : ''}>✅ 已完成(入帳結案)</option>
+                        <option value="merged" ${currentStatus === 'merged' ? 'selected' : ''}>🔗 合併副單</option>
+                        <option value="cancelled" ${currentStatus === 'cancelled' ? 'selected' : ''}>🔴 已取消</option>
+                    </select>
+                `;
+
+                const playerNameHtml = `
+                    <div class="player-info">
+                        <strong>🎮 ${order.nickname || '---'}</strong>
+                        <span class="line-name">💬 ${order.line_name || '未綁定 LINE'}</span>
+                        ${order.fb_link ? `<a href="${order.fb_link}" target="_blank" class="fb-link">🔗 查看 FB 主頁</a>` : ''}
+                    </div>
+                `;
+
+                let completedAtHtml = '<span style="color: #ccc;">---</span>';
+                if (order.completed_at) {
+                    const dateObj = new Date(order.completed_at);
+                    const monthDay = dateObj.toLocaleDateString('zh-TW', { month: '2-digit', day: '2-digit' });
+                    const time = dateObj.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+                    completedAtHtml = `<div class="time-text"><span class="time-date">${monthDay}</span><br>${time}</div>`;
+                }
+
+                const isTransferChecked = order.is_transfer ? 'checked' : '';
+                const transferHtml = `
+                    <div style="text-align: center;">
+                        <input type="checkbox" class="transfer-checkbox" 
+                            data-id="${order.id}" data-item="${order.item_name}" 
+                            ${isTransferChecked} onchange="handleTransferToggle(this)">
+                    </div>
+                `;
+
+                const displayGameName = gameNameMap[order.game_id] || order.game_id || '第五人格(舊單)';
+
+                let dynamicInfoHtml = '<div class="dynamic-info-container">';
+                if (order.account_info) {
+                    let infoObj = {};
+                    try { infoObj = typeof order.account_info === 'string' ? JSON.parse(order.account_info) : order.account_info; }
+                    catch (e) { console.error("JSON 解析錯誤", e); }
+
+                    for (const [key, val] of Object.entries(infoObj)) {
+                        const displayKey = infoKeyMap[key] || key;
+                        dynamicInfoHtml += `<span class="status-badge status-server">${displayKey}: <code>${val}</code></span>`;
+                    }
+                } else {
+                    if (order.server_str) {
+                        dynamicInfoHtml += `<span class="status-badge status-server">伺服器: <code>${order.server_str}</code></span>`;
+                    }
+                    if (order.uid) {
+                        dynamicInfoHtml += `<span class="status-badge status-server">UID: <code>${order.uid}</code></span>`;
+                    }
+                }
+                dynamicInfoHtml += '</div>';
+
+                let viewProofBtnHtml = '';
+                if (order.payment_proof_url) {
+                    viewProofBtnHtml = `
+                        <a href="${order.payment_proof_url}" target="_blank" 
+                        style="display: block; text-align: center; padding: 6px 12px; background: #6f42c1; color: white; border-radius: 4px; font-size: 12px; font-weight: 600; text-decoration: none; transition: 0.2s;">
+                        🖼️ 查看截圖
+                        </a>
+                    `;
+                }
+
+                const finalActionHtml = `
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                        ${order.order_no ? `<a href="https://script.google.com/macros/s/AKfycbyBkdHaOLKtetFtUBctyx2cNaGFFPoh93SzhrvkghYshwi5gNs1PFe6YWUVL9Muk4_kbQ/exec?orderNo=${order.order_no}" target="_blank" rel="noopener noreferrer" class="btn-copy" style="display: block; text-align: center; text-decoration: none;">🔗 開啟上傳網址</a>` : ''}
+                        ${order.order_no ? `<button class="btn-copy" style="display: block; text-align: center;" onclick="copyPaymentAndUploadInfo('${order.id}', this)">📋 複製付款與上傳說明</button>` : ''}
+                        ${viewProofBtnHtml}
+                        <button class="btn-copy" style="display: block; text-align: center; font-size: 11px; ${order.paid_to_b ? 'background: #0d9488;' : 'background: #94a3b8;'}" onclick="togglePaidToB('${order.id}')">${order.paid_to_b ? '💠 直接轉B ✓' : '💠 標記直接轉B'}</button>
+                    </div>
+                `;
+
+                const finalAmt = parseInt(order.final_amount) || 0;
+                const costAmt = parseInt(order.cost) || 0;
+                const profit = finalAmt - costAmt;
+
+                let costDisplayHtml = '';
+                if (costAmt > 0) {
+                    costDisplayHtml = `
+                        <div style="font-size: 11px; margin-top: 6px; display: flex; flex-direction: column; gap: 3px;">
+                            <span style="color: #856404; background: #fff3cd; padding: 2px 6px; border-radius: 4px; display: inline-block;">
+                                📦 成本: $${costAmt.toLocaleString()}
+                            </span>
+                            <span style="color: #1e7e34; background: #e3fbe3; padding: 2px 6px; border-radius: 4px; display: inline-block;">
+                                📈 毛利: $${profit.toLocaleString()}
+                            </span>
+                        </div>
+                    `;
+                }
+
+                const anomalyBadgesHtml = orderAnomalies.length > 0
+                    ? `<div style="margin-top: 4px;">${orderAnomalies.map(a => `<span class="anomaly-badge ${a.cls}">${a.label}</span>`).join('')}</div>`
+                    : '';
+
+                tr.innerHTML = `
+                    <td>
+                        <strong>${order.order_no || '---'}</strong>
+                        ${anomalyBadgesHtml}
+                        ${order.paid_to_b ? `<br><span style="font-size: 11px; background: #ccfbf1; color: #0f766e; padding: 2px 4px; border-radius: 4px; font-weight: 700; display: inline-block; margin-top: 4px;">💠 直接轉B</span>` : ''}
+                        ${order.master_order ? `<br><span style="font-size: 11px; background: #eee; padding: 2px 4px; border-radius: 4px; color: #666; display: inline-block; margin-top: 4px;">🔗 併入: ${order.master_order}</span>` : ''}
+                    </td>
+                    <td>${operatorBadge}</td>
+                    <td>${transferHtml}</td>
+                    <td><span class="status-badge game-badge">${displayGameName}</span></td> 
+                    <td>${dynamicInfoHtml}</td>
+                    <td>${playerNameHtml}</td> 
+                    <td>${order.item_name || '---'}</td>
+                    <td><span class="status-badge status-gift">🎁 +${order.extra_gifts || 0}</span></td>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 4px;">
+                            <span style="color: #d9383a; font-weight: 700;">$</span>
+                            <input type="number" class="amount-input" id="amount-input-${order.id}" value="${finalAmt}">
+                            <button class="btn-save-amount" onclick="updateFinalAmount('${order.id}')" title="確認修改">💾</button>
+                        </div>
+                        ${costDisplayHtml}
+                    </td>
+                    <td>${paymentCellHtml}</td>
+                    <td>${accountDropdownHtml}</td>
+                    <td>${statusDropdownHtml}</td> 
+                    <td>${completedAtHtml}</td>
+                    <td>${finalActionHtml}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('orders-table').style.display = 'table';
+
+            const basePoints = (count759 * 1220) + (count203 * 370) + (count60 * 120) + eventPoints;
+            const totalOffset = archivedPoints + manualOffset;
+            const trueTotalPoints = basePoints + totalOffset;
+
+            if (totalOffset > 0) {
+                document.getElementById('offset-row').style.display = 'flex';
+                document.getElementById('stat-offset').innerText = '+ ' + totalOffset.toLocaleString() + ' 點';
+            } else {
+                document.getElementById('offset-row').style.display = 'none';
             }
-        } else {
-            if (order.server_str) {
-                dynamicInfoHtml += `<span class="status-badge status-server">伺服器: <code>${order.server_str}</code></span>`;
+
+            document.getElementById('stat-759').innerText = count759 + ' 單位';
+            document.getElementById('stat-203').innerText = count203 + ' 單位';
+            document.getElementById('stat-60').innerText = count60 + ' 單位';
+
+            const totalCompletedProfit = totalCompletedAmount - totalCompletedCost;
+            const sevenProfit = totalCompletedProfit;
+
+            const jiuGeShare = Math.round(jiuGeTotalProfit * ((Number(profitRatios.jiuge) || 0) / 100));
+            const molinShare = Math.round(molinTotalProfit * ((Number(profitRatios.molin) || 0) / 100));
+            const sherroShare = Math.round(sherroTotalProfit * ((Number(profitRatios.sherro) || 0) / 100));
+
+            const totalOtherShare = jiuGeShare + molinShare + sherroShare;
+            const fourProfit = sevenProfit - totalOtherShare;
+
+            const yiChenProfit = Math.round(fourProfit * ((Number(profitRatios.yichen) || 0) / 100));
+            const yeZiProfit = Math.round(fourProfit * ((Number(profitRatios.yezi) || 0) / 100));
+            const muXuanProfit = Math.round(fourProfit * ((Number(profitRatios.muxuan) || 0) / 100));
+            const muEnProfit = Math.round(fourProfit * ((Number(profitRatios.muen) || 0) / 100));
+
+            latestSettlementSnapshot = {
+                sevenProfit: sevenProfit,
+                fourProfit: fourProfit,
+                revenue: totalCompletedAmount,
+                yichen: yiChenProfit,
+                muxuan: muXuanProfit,
+                yezi: yeZiProfit,
+                muen: muEnProfit,
+                jiuge: jiuGeShare,
+                molin: molinShare,
+                sherro: sherroShare
+            };
+
+            document.getElementById('profit-seven-total').innerText = '$' + sevenProfit.toLocaleString();
+            document.getElementById('profit-four-total').innerText = '$' + fourProfit.toLocaleString();
+
+            document.getElementById('profit-yichen').innerText = '$' + yiChenProfit.toLocaleString();
+            document.getElementById('profit-yezi').innerText = '$' + yeZiProfit.toLocaleString();
+            document.getElementById('profit-muxuan').innerText = '$' + muXuanProfit.toLocaleString();
+            document.getElementById('profit-muen').innerText = '$' + muEnProfit.toLocaleString();
+
+            document.getElementById('profit-jiuge').innerText = '$' + jiuGeShare.toLocaleString();
+            document.getElementById('profit-molin').innerText = '$' + molinShare.toLocaleString();
+            document.getElementById('profit-sherro').innerText = '$' + sherroShare.toLocaleString();
+
+            document.getElementById('stat-count').innerText = totalCompletedCount + ' 筆';
+            document.getElementById('stat-delivered-count').innerText = totalDeliveredCount + ' 筆';
+            document.getElementById('stat-points').innerText = trueTotalPoints.toLocaleString() + ' 點';
+            document.getElementById('stat-cost').innerText = '$' + totalCompletedCost.toLocaleString();
+            document.getElementById('stat-delivered-points').innerText = totalDeliveredPoints.toLocaleString() + ' 點';
+            document.getElementById('stat-delivered-cost').innerText = '$' + totalDeliveredCost.toLocaleString();
+            document.getElementById('stat-profit').innerText = '$' + sevenProfit.toLocaleString();
+            document.getElementById('stat-amount').innerText = '$' + totalCompletedAmount.toLocaleString();
+
+            let dateLabel = '(全部時間)';
+            if (startDateStr && endDateStr) {
+                dateLabel = `(${startDateStr.replace(/-/g, '/')} 至 ${endDateStr.replace(/-/g, '/')})`;
+            } else if (startDateStr) {
+                dateLabel = `(${startDateStr.replace(/-/g, '/')} 起)`;
+            } else if (endDateStr) {
+                dateLabel = `(至 ${endDateStr.replace(/-/g, '/')})`;
             }
-            if (order.uid) {
-                dynamicInfoHtml += `<span class="status-badge status-server">UID: <code>${order.uid}</code></span>`;
-            }
+
+            document.getElementById('dash-month-label').innerText = dateLabel;
+            document.getElementById('stats-dashboard').style.display = 'block';
         }
-        dynamicInfoHtml += '</div>';
-
-        let viewProofBtnHtml = '';
-        if (order.payment_proof_url) {
-            viewProofBtnHtml = `
-                <a href="${order.payment_proof_url}" target="_blank" 
-                   style="display: block; text-align: center; padding: 6px 12px; background: #6f42c1; color: white; border-radius: 4px; font-size: 12px; font-weight: 600; text-decoration: none; transition: 0.2s;">
-                   🖼️ 查看截圖
-                </a>
-            `;
-        }
-
-        const finalActionHtml = `
-            <div style="display: flex; flex-direction: column; gap: 6px;">
-                ${order.order_no ? `<a href="https://script.google.com/macros/s/AKfycbyBkdHaOLKtetFtUBctyx2cNaGFFPoh93SzhrvkghYshwi5gNs1PFe6YWUVL9Muk4_kbQ/exec?orderNo=${order.order_no}" target="_blank" rel="noopener noreferrer" class="btn-copy" style="display: block; text-align: center; text-decoration: none;">🔗 開啟上傳網址</a>` : ''}
-                ${order.order_no ? `<button class="btn-copy" style="display: block; text-align: center;" onclick="copyUploadLink('${order.order_no}', this)">📋 複製上傳說明</button>` : ''}
-                ${viewProofBtnHtml}
-                <button class="btn-copy" style="display: block; text-align: center; font-size: 11px; ${order.paid_to_b ? 'background: #0d9488;' : 'background: #94a3b8;'}" onclick="togglePaidToB('${order.id}')">${order.paid_to_b ? '💠 直接轉B ✓' : '💠 標記直接轉B'}</button>
-            </div>
-        `;
-
-        const finalAmt = parseInt(order.final_amount) || 0;
-        const costAmt = parseInt(order.cost) || 0;
-        const profit = finalAmt - costAmt;
-
-        let costDisplayHtml = '';
-        if (costAmt > 0) {
-            costDisplayHtml = `
-                <div style="font-size: 11px; margin-top: 6px; display: flex; flex-direction: column; gap: 3px;">
-                    <span style="color: #856404; background: #fff3cd; padding: 2px 6px; border-radius: 4px; display: inline-block;">
-                        📦 成本: $${costAmt.toLocaleString()}
-                    </span>
-                    <span style="color: #1e7e34; background: #e3fbe3; padding: 2px 6px; border-radius: 4px; display: inline-block;">
-                        📈 毛利: $${profit.toLocaleString()}
-                    </span>
-                </div>
-            `;
-        }
-
-        const anomalyBadgesHtml = orderAnomalies.length > 0
-            ? `<div style="margin-top: 4px;">${orderAnomalies.map(a => `<span class="anomaly-badge ${a.cls}">${a.label}</span>`).join('')}</div>`
-            : '';
-
-        tr.innerHTML = `
-            <td>
-                <strong>${order.order_no || '---'}</strong>
-                ${anomalyBadgesHtml}
-                ${order.paid_to_b ? `<br><span style="font-size: 11px; background: #ccfbf1; color: #0f766e; padding: 2px 4px; border-radius: 4px; font-weight: 700; display: inline-block; margin-top: 4px;">💠 直接轉B</span>` : ''}
-                ${order.master_order ? `<br><span style="font-size: 11px; background: #eee; padding: 2px 4px; border-radius: 4px; color: #666; display: inline-block; margin-top: 4px;">🔗 併入: ${order.master_order}</span>` : ''}
-            </td>
-            <td>${operatorBadge}</td>
-            <td>${transferHtml}</td>
-            <td><span class="status-badge game-badge">${displayGameName}</span></td> 
-            <td>${dynamicInfoHtml}</td>
-            <td>${playerNameHtml}</td> 
-            <td>${order.item_name || '---'}</td>
-            <td><span class="status-badge status-gift">🎁 +${order.extra_gifts || 0}</span></td>
-            <td>
-                <div style="display: flex; align-items: center; gap: 4px;">
-                    <span style="color: #d9383a; font-weight: 700;">$</span>
-                    <input type="number" class="amount-input" id="amount-input-${order.id}" value="${finalAmt}">
-                    <button class="btn-save-amount" onclick="updateFinalAmount('${order.id}')" title="確認修改">💾</button>
-                </div>
-                ${costDisplayHtml}
-            </td>
-            <td><span class="status-badge status-info">${order.payment_method || '---'}</span></td>
-            <td>${statusDropdownHtml}</td> 
-            <td>${completedAtHtml}</td>
-            <td>${finalActionHtml}</td>
-        `;
-        tbody.appendChild(tr);
-    });
-
-    document.getElementById('orders-table').style.display = 'table';
-
-    const basePoints = (count759 * 1220) + (count203 * 370) + (count60 * 120) + eventPoints;
-    const totalOffset = archivedPoints + manualOffset;
-    const trueTotalPoints = basePoints + totalOffset;
-
-    if (totalOffset > 0) {
-        document.getElementById('offset-row').style.display = 'flex';
-        document.getElementById('stat-offset').innerText = '+ ' + totalOffset.toLocaleString() + ' 點';
-    } else {
-        document.getElementById('offset-row').style.display = 'none';
-    }
-
-    document.getElementById('stat-759').innerText = count759 + ' 單位';
-    document.getElementById('stat-203').innerText = count203 + ' 單位';
-    document.getElementById('stat-60').innerText = count60 + ' 單位';
-
-    const totalCompletedProfit = totalCompletedAmount - totalCompletedCost;
-    const sevenProfit = totalCompletedProfit;
-
-    const jiuGeShare = Math.round(jiuGeTotalProfit * ((Number(profitRatios.jiuge) || 0) / 100));
-    const molinShare = Math.round(molinTotalProfit * ((Number(profitRatios.molin) || 0) / 100));
-    const sherroShare = Math.round(sherroTotalProfit * ((Number(profitRatios.sherro) || 0) / 100));
-
-    const totalOtherShare = jiuGeShare + molinShare + sherroShare;
-    const fourProfit = sevenProfit - totalOtherShare;
-
-    const yiChenProfit = Math.round(fourProfit * ((Number(profitRatios.yichen) || 0) / 100));
-    const yeZiProfit = Math.round(fourProfit * ((Number(profitRatios.yezi) || 0) / 100));
-    const muXuanProfit = Math.round(fourProfit * ((Number(profitRatios.muxuan) || 0) / 100));
-    const muEnProfit = Math.round(fourProfit * ((Number(profitRatios.muen) || 0) / 100));
-
-    latestSettlementSnapshot = {
-        sevenProfit: sevenProfit,
-        fourProfit: fourProfit,
-        revenue: totalCompletedAmount,
-        yichen: yiChenProfit,
-        muxuan: muXuanProfit,
-        yezi: yeZiProfit,
-        muen: muEnProfit,
-        jiuge: jiuGeShare,
-        molin: molinShare,
-        sherro: sherroShare
-    };
-
-    document.getElementById('profit-seven-total').innerText = '$' + sevenProfit.toLocaleString();
-    document.getElementById('profit-four-total').innerText = '$' + fourProfit.toLocaleString();
-
-    document.getElementById('profit-yichen').innerText = '$' + yiChenProfit.toLocaleString();
-    document.getElementById('profit-yezi').innerText = '$' + yeZiProfit.toLocaleString();
-    document.getElementById('profit-muxuan').innerText = '$' + muXuanProfit.toLocaleString();
-    document.getElementById('profit-muen').innerText = '$' + muEnProfit.toLocaleString();
-
-    document.getElementById('profit-jiuge').innerText = '$' + jiuGeShare.toLocaleString();
-    document.getElementById('profit-molin').innerText = '$' + molinShare.toLocaleString();
-    document.getElementById('profit-sherro').innerText = '$' + sherroShare.toLocaleString();
-
-    document.getElementById('stat-count').innerText = totalCompletedCount + ' 筆';
-    document.getElementById('stat-delivered-count').innerText = totalDeliveredCount + ' 筆';
-    document.getElementById('stat-points').innerText = trueTotalPoints.toLocaleString() + ' 點';
-    document.getElementById('stat-cost').innerText = '$' + totalCompletedCost.toLocaleString();
-    document.getElementById('stat-delivered-points').innerText = totalDeliveredPoints.toLocaleString() + ' 點';
-    document.getElementById('stat-delivered-cost').innerText = '$' + totalDeliveredCost.toLocaleString();
-    document.getElementById('stat-profit').innerText = '$' + sevenProfit.toLocaleString();
-    document.getElementById('stat-amount').innerText = '$' + totalCompletedAmount.toLocaleString();
-
-    let dateLabel = '(全部時間)';
-    if (startDateStr && endDateStr) {
-        dateLabel = `(${startDateStr.replace(/-/g, '/')} 至 ${endDateStr.replace(/-/g, '/')})`;
-    } else if (startDateStr) {
-        dateLabel = `(${startDateStr.replace(/-/g, '/')} 起)`;
-    } else if (endDateStr) {
-        dateLabel = `(至 ${endDateStr.replace(/-/g, '/')})`;
-    }
-
-    document.getElementById('dash-month-label').innerText = dateLabel;
-    document.getElementById('stats-dashboard').style.display = 'block';
-}
-
 
         function fmtTaipei(iso) {
             if (!iso) return '---';
@@ -1164,7 +1293,7 @@
                 return;
             }
 
-            const headers = ["訂單編號", "業務來源", "是否轉單", "遊戲項目", "帳號詳細資訊", "玩家暱稱", "LINE/IG名稱", "FB連結", "購買品項", "贈品數 (60)", "實付金額", "訂單狀態", "完成/扣點時間 (UTC+8)"];
+            const headers = ["訂單編號", "業務來源", "是否轉單", "遊戲項目", "帳號詳細資訊", "玩家暱稱", "LINE/IG名稱", "FB連結", "購買品項", "贈品數 (60)", "實付金額", "付款方式", "收款帳戶", "訂單狀態", "完成/扣點時間 (UTC+8)"];
             const statusMap = { 'pending': '未付款', 'paid': '已付款', 'completed': '已完成', 'contacting': '找人中', 'cancelled': '已取消' };
 
             const rows = currentlyFilteredOrders.map(order => {
@@ -1190,6 +1319,8 @@
                     order.item_name || "---",
                     order.extra_gifts || 0,
                     order.final_amount || 0,
+                    order.payment_method || "---",
+                    order.receiving_account || "未指定",
                     statusMap[order.status] || order.status || "未付款",
                     order.completed_at ? fmtTaipei(order.completed_at) : fmtTaipei(order.created_at)
                 ];
@@ -1287,7 +1418,7 @@
             if (!confirm(msg)) return;
             const { error } = await supabaseClient.from('orders').update({ paid_to_b: newValue }).eq('id', orderId);
             if (error) {
-                alert('❌ 更新失敗：' + error.message + '\n（若錯誤訊息提到 column/schema，請先在 Supabase dashboard 執行：ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_to_b boolean DEFAULT false;）');
+                alert('❌ 更新失敗：' + error.message);
                 return;
             }
             order.paid_to_b = newValue;
@@ -1360,7 +1491,6 @@
 
             } else {
                 if (currentOrder.status === 'merged' && currentOrder.master_order) {
-                    
                     const { data: masterData } = await supabaseClient
                         .from('orders')
                         .select('id, final_amount')
@@ -1384,7 +1514,6 @@
                 }
             }
 
-            
             const { error } = await supabaseClient.from('orders').update(updatePayload).eq('id', orderId);
         
             if (error) {
@@ -1459,19 +1588,130 @@
             fetchOrders();
         }
 
-        function copyUploadLink(orderNo, btnElement) {
-            const uploadUrl = `https://script.google.com/macros/s/AKfycbyBkdHaOLKtetFtUBctyx2cNaGFFPoh93SzhrvkghYshwi5gNs1PFe6YWUVL9Muk4_kbQ/exec?orderNo=${orderNo}`;
-            const textToCopy = `📸 付款截圖上傳步驟\n\n` +
-                `1️⃣ 點開這個網址：${uploadUrl}\n` +
-                `2️⃣ 按「選擇檔案」，選你的付款截圖（手機可以直接拍照或從相簿挑）\n` +
-                `3️⃣ 按「上傳」，看到成功畫面就完成了\n\n` +
-                `✅ 上傳成功後我們會立刻確認款項，並盡快為你安排出貨，謝謝！`;
-            navigator.clipboard.writeText(textToCopy).then(() => {
-                const originalText = btnElement.innerText;
-                btnElement.innerText = '✅ 已複製';
-                btnElement.style.background = '#28a745';
-                setTimeout(() => { btnElement.innerText = originalText; btnElement.style.background = ''; }, 2000);
-            }).catch(err => { alert('複製失敗，請檢查瀏覽器權限。'); });
+        async function updateReceivingAccount(selectEl) {
+            const orderId = selectEl.dataset.id;
+            const newAccount = selectEl.value || null;
+            selectEl.disabled = true;
+
+            try {
+                const { error } = await supabaseClient
+                    .from('orders')
+                    .update({ receiving_account: newAccount })
+                    .eq('id', orderId);
+
+                if (error) throw error;
+
+                const target = allOrdersData.find(o => String(o.id) === String(orderId));
+                if (target) target.receiving_account = newAccount;
+
+                const filterEl = document.getElementById('account-filter');
+                if (filterEl && filterEl.value !== 'all') {
+                    renderOrders();
+                }
+            } catch (err) {
+                alert('更新收款帳戶失敗：' + err.message);
+                renderOrders();
+            } finally {
+                selectEl.disabled = false;
+            }
+        }
+
+        async function saveCvsCode(orderId) {
+            const inputEl = document.getElementById(`cvs-code-${orderId}`);
+            if (!inputEl) return;
+            const code = inputEl.value.trim();
+
+            try {
+                const { error } = await supabaseClient
+                    .from('orders')
+                    .update({ cvs_code: code || null })
+                    .eq('id', orderId);
+
+                if (error) throw error;
+
+                const target = allOrdersData.find(o => String(o.id) === String(orderId));
+                if (target) target.cvs_code = code || null;
+
+                alert('✅ 超商代碼已儲存！');
+            } catch (err) {
+                alert('❌ 儲存代碼失敗：' + err.message);
+            }
+        }
+
+        async function copyPaymentAndUploadInfo(orderId, btnEl) {
+            const order = allOrdersData.find(o => String(o.id) === String(orderId));
+            if (!order) return alert('找不到該筆訂單資料');
+
+            const uploadUrl = `https://script.google.com/macros/s/AKfycbyBkdHaOLKtetFtUBctyx2cNaGFFPoh93SzhrvkghYshwi5gNs1PFe6YWUVL9Muk4_kbQ/exec?orderNo=${order.order_no}`;
+            const baseAmount = parseInt(order.final_amount) || 0;
+            const pm = String(order.payment_method || '').trim().toLowerCase();
+
+            let paymentInfoBlock = '';
+
+            if (pm.startsWith('nocard')) {
+                const codeInput = document.getElementById(`cvs-code-${order.id}`);
+                const cvsCode = (codeInput ? codeInput.value.trim() : '') || order.cvs_code || '【請貼上代碼】';
+
+                const is711 = pm === 'nocard_711';
+                const isFamily = pm === 'nocard_family';
+                const storeText = is711 ? '7-11 ibon 街口支付現金儲值'
+                    : isFamily ? '全家 FamiPort 街口支付現金儲值'
+                    : '超商機台（7-11 ibon / 全家 FamiPort）街口支付現金儲值';
+
+                const fee = is711 ? 15 : (isFamily ? 20 : 0);
+                const amountText = fee > 0
+                    ? `NT$ ${baseAmount.toLocaleString()}（另含超商手續費 ${fee} 元，實付 NT$ ${(baseAmount + fee).toLocaleString()}）`
+                    : `NT$ ${baseAmount.toLocaleString()}`;
+
+                const expireDate = new Date(Date.now() + 10 * 60 * 1000);
+                const expireTimeStr = expireDate.toLocaleTimeString('zh-TW', {
+                    timeZone: 'Asia/Taipei',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: false
+                });
+
+                paymentInfoBlock =
+`💳【超商無卡存款資訊】
+💰 應付金額：${amountText}
+🏪 繳費方式：${storeText}
+🔑 繳費代碼：${cvsCode}
+⏰ 請於 ${expireTimeStr} 前（10 分鐘內）至超商櫃檯完成繳費，並拍照收據上傳！`;
+            } else {
+                const accKey = order.receiving_account || '';
+                const bankInfo = ACCOUNT_BANK_INFO[accKey];
+                if (!bankInfo) {
+                    return alert('請先在「收款帳戶」下拉選單指定這筆訂單的入帳帳戶，再按複製！');
+                }
+
+                paymentInfoBlock =
+`🏦【銀行轉帳付款資訊】
+💰 應付金額：NT$ ${baseAmount.toLocaleString()}
+🏛️ 收款銀行：${bankInfo.bank}
+🔢 轉帳帳號：${bankInfo.account}
+👤 戶名：${bankInfo.name}`;
+            }
+
+            const fullMessage =
+`${paymentInfoBlock}
+
+📸 付款截圖上傳步驟
+
+1️⃣ 點開這個網址：${uploadUrl}
+2️⃣ 按「選擇檔案」，選你的付款截圖（手機可以直接拍照或從相簿挑）
+3️⃣ 按「上傳」，看到成功畫面就完成了
+
+✅ 上傳成功後我們會立刻確認款項，並盡快為你安排出貨，謝謝！`;
+
+            try {
+                await navigator.clipboard.writeText(fullMessage);
+                const originalText = btnEl.innerText;
+                btnEl.innerText = '✅ 已複製';
+                btnEl.style.background = '#28a745';
+                setTimeout(() => { btnEl.innerText = originalText; btnEl.style.background = ''; }, 2000);
+            } catch (err) {
+                alert('複製失敗，請檢查瀏覽器權限。');
+            }
         }
 
         function calculateOrderPoints(itemName, extraGifts) {
