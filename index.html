@@ -807,53 +807,117 @@
             return anomalies;
         }
 
+        let isFetchingOrders = false;
+        let needsRefetchOrders = false;
+
         async function fetchOrders() {
+            if (isFetchingOrders) {
+                needsRefetchOrders = true;
+                return;
+            }
+            isFetchingOrders = true;
+
+            const loadingEl = document.getElementById('loading');
             const isFirstLoad = document.getElementById('orders-body').children.length === 0;
             if (isFirstLoad) {
-                document.getElementById('loading').style.display = 'block';
+                loadingEl.innerText = '最新對帳資料載入中...';
+                loadingEl.style.display = 'block';
                 document.getElementById('orders-table').style.display = 'none';
             }
 
             try {
-                const { data: statsData, error: statsError } = await supabaseClient
-                    .from('system_stats')
-                    .select('*')
-                    .eq('id', 1)
-                    .single();
+                // 1. 讀取系統校正／歸檔點數
+                try {
+                    const { data: statsData, error: statsError } = await supabaseClient
+                        .from('system_stats')
+                        .select('*')
+                        .eq('id', 1)
+                        .single();
 
-                if (!statsError && statsData) {
-                    archivedPoints = statsData.archived_used_points || 0;
-                    manualOffset = statsData.manual_offset_points || 0;
+                    if (!statsError && statsData) {
+                        archivedPoints = statsData.archived_used_points || 0;
+                        manualOffset = statsData.manual_offset_points || 0;
+                    }
+                } catch (err) {
+                    console.error("無法讀取系統校正數據", err);
                 }
-            } catch (err) {
-                console.error("無法讀取系統校正數據", err);
-            }
 
-            const { data, error } = await supabaseClient
-                .from('orders')
-                .select('id, order_no, game_id, account_info, department, uid, nickname, server_str, realname_status, item_name, final_amount, cost, used_cards, payment_method, receiving_account, cvs_code, extra_gifts, operator, status, line_name, completed_at, created_at, is_transfer, fb_link, master_order, original_amount, payment_proof_url')
-                .or('game_id.eq.identity-v,game_id.is.null') 
-                .order('id', { ascending: false });
+                // 2. 分頁迴圈撈取所有第五人格訂單（每次 1,000 筆，突破單次上限）
+                const PAGE_SIZE = 1000;
+                const selectColumns = 'id, order_no, game_id, account_info, department, uid, nickname, server_str, realname_status, item_name, final_amount, cost, used_cards, payment_method, receiving_account, cvs_code, extra_gifts, operator, status, line_name, completed_at, created_at, is_transfer, fb_link, master_order, original_amount, payment_proof_url';
+                let fetchedOrders = [];
+                let from = 0;
 
-            document.getElementById('loading').style.display = 'none';
+                while (true) {
+                    const { data, error } = await supabaseClient
+                        .from('orders')
+                        .select(selectColumns)
+                        .or('game_id.eq.identity-v,game_id.is.null')
+                        .order('id', { ascending: false })
+                        .range(from, from + PAGE_SIZE - 1);
 
-            if (error) {
-                console.error('對帳單撈取失敗：', error.message);
-                return;
-            }
+                    if (error) {
+                        console.error('對帳單撈取失敗：', error.message);
+                        return;
+                    }
 
-            allOrdersData = data;
+                    if (!data || data.length === 0) break;
 
-            try {
-                const { data: dBData, error: dBError } = await supabaseClient
-                    .from('orders').select('id').eq('paid_to_b', true);
-                if (!dBError && dBData) {
-                    directBOrderIds = new Set(dBData.map(r => r.id));
+                    fetchedOrders = fetchedOrders.concat(data);
+                    if (isFirstLoad) {
+                        loadingEl.innerText = `最新對帳資料載入中...（已載入 ${fetchedOrders.length} 筆）`;
+                    }
+
+                    if (data.length < PAGE_SIZE) break;
+                    from += PAGE_SIZE;
+                }
+
+                // 依 id 去重（避免撈取分頁過程中剛好有新單寫入導致跨頁重複）
+                const seenIds = new Set();
+                allOrdersData = fetchedOrders.filter(o => {
+                    if (seenIds.has(o.id)) return false;
+                    seenIds.add(o.id);
+                    return true;
+                });
+
+                // 3. 分頁撈取「直接轉B」標記
+                try {
+                    const newDirectBIds = new Set();
+                    let dBFrom = 0;
+
+                    while (true) {
+                        const { data: dBData, error: dBError } = await supabaseClient
+                            .from('orders')
+                            .select('id')
+                            .eq('paid_to_b', true)
+                            .order('id', { ascending: false })
+                            .range(dBFrom, dBFrom + PAGE_SIZE - 1);
+
+                        if (dBError) throw dBError;
+                        if (!dBData || dBData.length === 0) break;
+
+                        dBData.forEach(r => newDirectBIds.add(r.id));
+                        if (dBData.length < PAGE_SIZE) break;
+                        dBFrom += PAGE_SIZE;
+                    }
+
+                    directBOrderIds = newDirectBIds;
                     allOrdersData.forEach(o => { o.paid_to_b = directBOrderIds.has(o.id); });
+                } catch (dBErr) {
+                    console.warn('paid_to_b 查詢失敗（欄位可能未建立）', dBErr);
                 }
-            } catch (dBErr) { console.warn('paid_to_b 查詢失敗（欄位可能未建立）', dBErr); }
 
-            renderOrders();       
+                renderOrders();
+            } finally {
+                loadingEl.style.display = 'none';
+                isFetchingOrders = false;
+
+                // 若撈取期間有新的 Realtime 變動，補撈一次確保最新
+                if (needsRefetchOrders) {
+                    needsRefetchOrders = false;
+                    fetchOrders();
+                }
+            }
         }
 
         function renderOrders() {
@@ -1044,15 +1108,7 @@
                     : '無卡';
 
                 const paymentCellHtml = isNocard
-                    ? `
-                        <span class="status-badge status-info">🏪 無卡 (${cvsStoreLabel})</span>
-                        <div style="display: flex; align-items: center; gap: 4px; margin-top: 6px;">
-                            <input type="text" id="cvs-code-${order.id}" value="${order.cvs_code || ''}"
-                                   placeholder="貼上超商代碼"
-                                   style="width: 115px; padding: 4px 6px; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 4px;">
-                            <button class="btn-save-amount" onclick="saveCvsCode('${order.id}')" title="儲存代碼">💾</button>
-                        </div>
-                      `
+                    ? `<span class="status-badge status-info">🏪 無卡 (${cvsStoreLabel})</span>`
                     : `<span class="status-badge status-info">${order.payment_method || '---'}</span>`;
 
                 const currentAccount = order.receiving_account || '';
@@ -1649,14 +1705,11 @@
             let paymentInfoBlock = '';
 
             if (pm.startsWith('nocard')) {
-                const codeInput = document.getElementById(`cvs-code-${order.id}`);
-                const cvsCode = (codeInput ? codeInput.value.trim() : '') || order.cvs_code || '【請貼上代碼】';
-
                 const is711 = pm === 'nocard_711';
                 const isFamily = pm === 'nocard_family';
-                const storeText = is711 ? '7-11 ibon 街口支付現金儲值'
-                    : isFamily ? '全家 FamiPort 街口支付現金儲值'
-                    : '超商機台（7-11 ibon / 全家 FamiPort）街口支付現金儲值';
+                const storeText = is711 ? '7-11 櫃檯（街口支付現金儲值）'
+                    : isFamily ? '全家 櫃檯（街口支付現金儲值）'
+                    : '超商櫃檯（7-11 / 全家 街口支付現金儲值）';
 
                 const fee = is711 ? 15 : (isFamily ? 20 : 0);
                 const amountText = fee > 0
@@ -1672,12 +1725,12 @@
                 });
 
                 paymentInfoBlock =
-`💳【超商無卡存款資訊】
-💰 應付金額：${amountText}
-🏪 繳費方式：${storeText}
-🔑 繳費代碼：${cvsCode}
-⏰ 請於 ${expireTimeStr} 前（10 分鐘內）至超商櫃檯完成繳費，並拍照收據上傳！`;
-            } else {
+            `💳【超商無卡存款資訊】
+            💰 應付金額：${amountText}
+            🏪 繳費方式：${storeText}
+            📲 繳費條碼：請直接出示下方條碼圖片給店員刷碼繳費
+            ⏰ 請於 ${expireTimeStr} 前（10 分鐘內）至超商櫃檯完成繳費，並拍照收據上傳！`;
+            }else {
                 const accKey = order.receiving_account || '';
                 const bankInfo = ACCOUNT_BANK_INFO[accKey];
                 if (!bankInfo) {
