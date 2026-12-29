@@ -178,7 +178,40 @@
             </div>
         </div>
     </div>
+    <!-- 1.5 記帳用：存貨成本 (B欄) vs 銷貨成本 (F欄) & 估算基準 -->
+    <div class="apple-card p-5 mb-6 border-l-4 border-l-indigo-600">
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+            <h3 class="text-sm font-extrabold text-gray-800 flex items-center gap-2">
+                <span>📊 記帳用成本統計（直接讀取「N卡序號倉庫」）</span>
+                <span id="est-rate-badge" class="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                    估算基準載入中...
+                </span>
+            </h3>
+            <div class="flex items-center gap-2">
+                <label class="text-xs font-bold text-gray-600">統計月份：</label>
+                <input type="month" id="cost-month-input" onchange="fetchCostSummary(true)" class="apple-input py-1 px-2 text-xs font-bold text-indigo-700">
+                <button onclick="fetchCostSummary(true)" class="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold rounded-lg">🔄 重新讀取</button>
+            </div>
+        </div>
 
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200">
+                <div class="text-xs font-bold text-blue-800">📦 當月存貨成本（依 B 欄購買日期）</div>
+                <div id="acc-inventory-cost" class="text-2xl font-extrabold text-blue-900 mt-1">$0</div>
+                <div id="acc-inventory-count" class="text-[11px] text-blue-700 mt-0.5">0 張</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-rose-50/70 border border-rose-200">
+                <div class="text-xs font-bold text-rose-800">🔥 當月銷貨成本（依 F 欄兌換日期）</div>
+                <div id="acc-cogs-total" class="text-2xl font-extrabold text-rose-900 mt-1">$0</div>
+                <div id="acc-cogs-detail" class="text-[11px] text-rose-700 mt-0.5">自用 $0 / 下游 $0（0 張）</div>
+            </div>
+            <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+                <div class="text-xs font-bold text-emerald-800">🏦 目前在手庫存總額（E 欄＝庫存）</div>
+                <div id="acc-current-stock" class="text-2xl font-extrabold text-emerald-900 mt-1">$0</div>
+                <div id="acc-current-stock-count" class="text-[11px] text-emerald-700 mt-0.5">0 張</div>
+            </div>
+        </div>
+    </div>
     <!-- 2. 老闆進貨 / 轉帳整合登記區 -->
     <div class="apple-card p-5 mb-6 border-l-4 border-l-[#28a745]">
         <div class="flex flex-wrap justify-between items-center mb-3 gap-2">
@@ -517,6 +550,70 @@ create policy "Allow public access to ledger_records"
         openedRemainingPts: 0,
         stockoutCards: []
     };
+    let costSummary = {
+        loaded: false,
+        month: '',
+        estimation: null, // { costTwd, totalPoints, costPerPoint, cardId, redeemDate }
+        accounting: null  // { inventoryCost, inventoryCount, cogsTotal, cogsSelfUse, cogsDownstream, cogsCount, currentStockValue, currentStockCount }
+    };
+
+    /**
+     * 估算用公式：(訂單花費點數 / H欄總點數) * 最新已出貨C欄台幣成本X
+     */
+    function calcEstimatedOrderCost(orderPts) {
+        const est = costSummary.estimation;
+        if (!est || !est.totalPoints || !est.costTwd || !orderPts) return null;
+        return Math.round((orderPts / est.totalPoints) * est.costTwd);
+    }
+
+    async function fetchCostSummary(showNotification = false) {
+        try {
+            const monthInput = document.getElementById('cost-month-input');
+            const targetMonth = monthInput ? monthInput.value : '';
+            const url = `${WAREHOUSE_GAS_URL}?action=cost_summary${targetMonth ? `&month=${encodeURIComponent(targetMonth)}` : ''}&t=${Date.now()}`;
+            const res = await fetch(url);
+            const data = await res.json();
+            if (!data || !data.success) throw new Error(data?.error || '回傳格式錯誤');
+
+            costSummary = {
+                loaded: true,
+                month: data.month,
+                estimation: data.estimation || null,
+                accounting: data.accounting || null
+            };
+
+            if (monthInput && !monthInput.value && data.month) {
+                monthInput.value = data.month;
+            }
+            renderCostSummaryPanel();
+            renderAll();
+            if (showNotification) showToast(`✅ 已同步 ${data.month} 存貨/銷貨成本與最新估算基準！`);
+        } catch (err) {
+            console.warn('讀取 cost_summary 失敗:', err);
+            if (showNotification) showToast('⚠️ 讀取 N卡倉庫成本失敗，請確認 GAS 已更新為新版本');
+        }
+    }
+
+    function renderCostSummaryPanel() {
+        const est = costSummary.estimation;
+        const acc = costSummary.accounting;
+
+        const badge = document.getElementById('est-rate-badge');
+        if (badge) {
+            badge.textContent = est
+                ? `📌 最新已出貨基準：$${est.costTwd.toLocaleString()} / ${est.totalPoints.toLocaleString()} 點（每點 $${est.costPerPoint.toFixed(4)}・#${est.cardId}）`
+                : '⚠️ 尚無符合條件的已出貨序號';
+        }
+
+        if (!acc) return;
+        document.getElementById('acc-inventory-cost').textContent = '$' + (acc.inventoryCost || 0).toLocaleString();
+        document.getElementById('acc-inventory-count').textContent = `${acc.inventoryCount || 0} 張`;
+        document.getElementById('acc-cogs-total').textContent = '$' + (acc.cogsTotal || 0).toLocaleString();
+        document.getElementById('acc-cogs-detail').textContent =
+            `自用 $${(acc.cogsSelfUse || 0).toLocaleString()} / 下游 $${(acc.cogsDownstream || 0).toLocaleString()}（共 ${acc.cogsCount || 0} 張）`;
+        document.getElementById('acc-current-stock').textContent = '$' + (acc.currentStockValue || 0).toLocaleString();
+        document.getElementById('acc-current-stock-count').textContent = `${acc.currentStockCount || 0} 張`;
+    }
     let currentCalculated = {
         accA: 0,
         accB: 0,
@@ -533,14 +630,20 @@ create policy "Allow public access to ledger_records"
         document.getElementById('toggle-auto-order').checked = includeAutoOrderRevenue;
         document.getElementById('tx-date').value = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
 
+        const nowMonth = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 7);
+        const monthEl = document.getElementById('cost-month-input');
+        if (monthEl) monthEl.value = nowMonth;
+
         handleTxTypeChange();
         fetchAllCloudData(true);
         fetchWarehouseStats(false);
+        fetchCostSummary(false);
 
         setInterval(() => {
             if (!document.hidden && !isHoveringDetailScroll) {
                 fetchAllCloudData(false);
                 fetchWarehouseStats(false);
+                fetchCostSummary(false);
             }
         }, 15000);
     };
@@ -725,16 +828,7 @@ create policy "Allow public access to ledger_records"
                 ordersStatsLoaded = true;
             }
 
-            try {
-                const { count: qCount } = await supabaseClient.from('orders')
-                    .select('id', { count: 'exact', head: true })
-                    .not('required_points', 'is', null)
-                    .filter('used_cards', 'is', null)
-                    .in('status', ['delivered', 'completed']);
-                pendingDeductCount = qCount || 0;
-            } catch (qErr) {
-                pendingDeductCount = 0;
-            }
+            
 
             const { data: ledgerData, error: ledgerErr } = await supabaseClient
                 .from('ledger_records')
@@ -978,68 +1072,26 @@ create policy "Allow public access to ledger_records"
         const totalRemainPoints = totalPoolPts - consumedPts;
         const activeRemainPts = totalRemainPoints - unopenedPts;
 
-        const fallbackPts = completedOrdersStats.fallbackPts || [];
-        if (fallbackPts.length && fifoBatches.length) {
-            let fifoEstCost = 0;
-            let bi = 0, bRem = fifoBatches[0].pts;
-            fallbackPts.forEach(fp => {
-                let need = fp;
-                while (need > 0 && bi < fifoBatches.length) {
-                    const b = fifoBatches[bi];
-                    const take = Math.min(need, bRem);
-                    fifoEstCost += (take / (b.perCard || POINTS_PER_CARD)) * b.unitCost;
-                    need -= take;
-                    bRem -= take;
-                    if (bRem <= 0) { bi++; bRem = (bi < fifoBatches.length) ? fifoBatches[bi].pts : 0; }
-                }
-            });
-            completedOrdersStats.totalOrderCost = (completedOrdersStats.dbCostSum || 0) + Math.round(fifoEstCost);
-        }
-
-        let ptsToDeduct = consumedPts;
-        for (let i = 0; i < fifoBatches.length; i++) {
-            if (ptsToDeduct <= 0) break;
-            if (fifoBatches[i].pts > 0) {
-                const taken = Math.min(fifoBatches[i].pts, ptsToDeduct);
-                fifoBatches[i].pts -= taken;
-                ptsToDeduct -= taken;
-            }
-        }
-
-        let exactRemainingCost = 0;
-        const costGroupMap = {};
-        let queuedRemainPts = 0;
-
-        fifoBatches.forEach(b => {
-            if (b.pts > 0) {
-                const batchCost = (b.pts / (b.perCard || POINTS_PER_CARD)) * b.unitCost;
-                exactRemainingCost += batchCost;
-                queuedRemainPts += b.pts;
-                if (!costGroupMap[b.unitCost]) costGroupMap[b.unitCost] = { pts: 0, cost: 0 };
-                costGroupMap[b.unitCost].pts += b.pts;
-                costGroupMap[b.unitCost].cost += batchCost;
-            }
+        // 估算所有區間訂單總成本：(每筆訂單點數 / H欄總點數) * 最新已出貨X元
+        let totalEstOrderCost = 0;
+        orderDetailList.forEach(o => {
+            const c = calcEstimatedOrderCost(o.pts);
+            o.estCost = c;
+            if (c !== null) totalEstOrderCost += c;
         });
+        completedOrdersStats.totalOrderCost = totalEstOrderCost;
 
-        const diffFromQueue = totalRemainPoints - queuedRemainPts;
-        if (diffFromQueue !== 0) {
-            const fallbackCost = (diffFromQueue / POINTS_PER_CARD) * latestUnopenedUnitCost;
-            exactRemainingCost += fallbackCost;
-            if (diffFromQueue > 0) {
-                if (!costGroupMap[latestUnopenedUnitCost]) costGroupMap[latestUnopenedUnitCost] = { pts: 0, cost: 0 };
-                costGroupMap[latestUnopenedUnitCost].pts += diffFromQueue;
-                costGroupMap[latestUnopenedUnitCost].cost += fallbackCost;
-            }
-        }
+        // 庫存估值直接採用試算表「目前在手庫存總額」，不再用前端 FIFO 估算
+        const invValuation = (costSummary.loaded && costSummary.accounting)
+            ? costSummary.accounting.currentStockValue
+            : (warehouseStats.connected ? Math.round(warehouseStats.unopenedCostTotal) : 0);
 
-        const invValuation = Math.round(exactRemainingCost);
-
-        const breakdownParts = Object.keys(costGroupMap).map(price => {
-            const g = costGroupMap[price];
-            const cardsEq = (g.pts / POINTS_PER_CARD);
-            const countText = Number.isInteger(cardsEq) ? `${cardsEq}張` : `${g.pts.toLocaleString()}點`;
-            return `@$${price} 剩 ${countText} ($${Math.round(g.cost).toLocaleString()})`;
-        });
+        document.getElementById('wh-unopened-cards').textContent = `${unopenedCards} 張 (${unopenedPts.toLocaleString()} 點)`;
+        document.getElementById('wh-opened-cards').textContent = `${openedCards} 張 (${openedPtsDisplay.toLocaleString()} 點)`;
+        document.getElementById('wh-active-remain-pts').textContent = `${activeRemainPts.toLocaleString()} 點`;
+        document.getElementById('wh-cost-breakdown').textContent = costSummary.estimation
+            ? `估算基準：$${costSummary.estimation.costTwd.toLocaleString()} / ${costSummary.estimation.totalPoints.toLocaleString()} 點`
+            : '已改由 N卡倉庫即時統計';
 
         document.getElementById('wh-unopened-cards').textContent = `${unopenedCards} 張 (${unopenedPts.toLocaleString()} 點)`;
         document.getElementById('wh-opened-cards').textContent = `${openedCards} 張 (${openedPtsDisplay.toLocaleString()} 點)`;
@@ -1118,7 +1170,13 @@ create policy "Allow public access to ledger_records"
 
             const detailTr = document.createElement('tr');
             if (!orderDetailsOpen) detailTr.classList.add('hidden');
-            const detailRows = orderDetailList.map(o => `
+            const detailRows = orderDetailList.map(o => {
+                const estCostText = (o.estCost !== null && o.estCost !== undefined) ? `$${o.estCost.toLocaleString()}` : '-';
+                const estProfit = (o.estCost !== null && o.estCost !== undefined) ? (o.amount - o.estCost) : null;
+                const estProfitHtml = estProfit !== null
+                    ? `<span class="${estProfit >= 0 ? 'text-emerald-700 font-bold' : 'text-rose-600 font-bold'}">$${estProfit.toLocaleString()}</span>`
+                    : '-';
+                return `
                 <tr class="border-t border-emerald-100">
                     <td class="py-1.5 px-2 text-xs text-gray-500">${o.date.slice(5)}</td>
                     <td class="py-1.5 px-2 text-xs text-gray-700 font-mono">${esc(o.orderNo)}</td>
@@ -1126,8 +1184,11 @@ create policy "Allow public access to ledger_records"
                     <td class="py-1.5 px-2 text-xs text-gray-700">${esc(o.itemName)}</td>
                     <td class="py-1.5 px-2 text-xs">${o.completed ? `<span class="text-emerald-600 font-bold">✅ 已完成${o.directB ? ' <span class="text-teal-600">💠轉B</span>' : ''}</span>` : '<span class="text-amber-600 font-bold">🚚 已派發</span>'}</td>
                     <td class="py-1.5 px-2 text-xs text-rose-500 text-right">-${o.pts.toLocaleString()} 點</td>
+                    <td class="py-1.5 px-2 text-xs text-amber-700 text-right">${estCostText}</td>
+                    <td class="py-1.5 px-2 text-xs text-right">${estProfitHtml}</td>
                     <td class="py-1.5 px-2 text-xs text-right ${o.completed ? 'font-bold text-emerald-700' : 'font-normal text-gray-400'}">${o.completed ? '+$' + o.amount.toLocaleString() : '($' + o.amount.toLocaleString() + ') 未入帳'}</td>
-                </tr>`).join('');
+                </tr>`;
+            }).join('');
             detailTr.innerHTML = `
                 <td colspan="8" class="py-0 px-0 bg-white">
                     <div id="order-detail-scroll-box" onmouseenter="isHoveringDetailScroll=true" onmouseleave="isHoveringDetailScroll=false" class="border border-emerald-100 rounded-lg mx-3 my-2 max-h-72 overflow-y-auto shadow-sm">
@@ -1140,6 +1201,8 @@ create policy "Allow public access to ledger_records"
                                     <th class="py-1.5 px-2 text-xs text-gray-500">品項</th>
                                     <th class="py-1.5 px-2 text-xs text-gray-500">狀態</th>
                                     <th class="py-1.5 px-2 text-xs text-gray-500 text-right">消耗點數</th>
+                                    <th class="py-1.5 px-2 text-xs text-gray-500 text-right">估算成本</th>
+                                    <th class="py-1.5 px-2 text-xs text-gray-500 text-right">估算毛利</th>
                                     <th class="py-1.5 px-2 text-xs text-gray-500 text-right">金額</th>
                                 </tr>
                             </thead>

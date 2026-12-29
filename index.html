@@ -254,9 +254,7 @@
                     <input type="checkbox" id="directb-filter" onchange="renderOrders()" style="accent-color: #0d9488; width: 16px; height: 16px;"> 💠 只看直接轉B
                 </label>
 
-                <label style="display: flex; align-items: center; gap: 5px; font-size: 14px; color: #b91c1c; font-weight: 700; cursor: pointer; white-space: nowrap;" title="只顯示未扣成本、扣點不符、成本偏差或毛利異常的訂單">
-                    <input type="checkbox" id="anomaly-filter" onchange="renderOrders()" style="accent-color: #dc2626; width: 16px; height: 16px;"> 🚨 只看成本異常 <span id="anomaly-count-badge" style="background: #fee2e2; color: #b91c1c; padding: 1px 6px; border-radius: 999px; font-size: 12px;">0</span>
-                </label>
+                
 
                 <button id="btn-recalc-topup" onclick="recalculateCurrentListTopupFields()" class="btn-recalc" title="依目前列表訂單的品項與贈品重算 759/203/60 欄位並寫入 Supabase">🔄 重算 759/203/60 欄位</button>
                 <button onclick="exportToCSV()" class="btn-export">📥 匯出顯示資料</button>
@@ -267,7 +265,11 @@
         <div class="dashboard" id="stats-dashboard" style="display: none;">
             <h4 class="dash-title">
                 <span>📊 畫面結算統計</span>
-                <span id="dash-month-label" style="font-size:12px; color:#888; font-weight:normal;"></span>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <span id="est-rate-badge" style="font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;">估算基準載入中...</span>
+                    <button type="button" class="btn-mini" onclick="fetchCostSummary(true)">🔄 重抓成本基準</button>
+                    <span id="dash-month-label" style="font-size:12px; color:#888; font-weight:normal;"></span>
+                </div>
             </h4>
             
             <div class="dash-grid">
@@ -372,18 +374,18 @@
                         <span>✨ 總花費點數 (已完成)：</span> <span class="dash-val points-text" id="stat-points">0 點</span>
                     </div>
                     <div class="dash-item">
-                        <span>📦 總成本 (已完成)：</span> <span class="dash-val" id="stat-cost" style="color: #856404;">$0</span>
+                        <span>📦 估算總成本 (已完成)：</span> <span class="dash-val" id="stat-cost" style="color: #856404;">$0</span>
                     </div>
                     <div style="border-top: 1px dotted #f3c6c6; margin: 2px 0;"></div>
                     <div class="dash-item">
                         <span>🚚 已派發花費點數：</span> <span class="dash-val points-text" id="stat-delivered-points">0 點</span>
                     </div>
                     <div class="dash-item">
-                        <span>🚚 已派發成本：</span> <span class="dash-val" id="stat-delivered-cost" style="color: #856404;">$0</span>
+                        <span>🚚 已派發估算成本：</span> <span class="dash-val" id="stat-delivered-cost" style="color: #856404;">$0</span>
                     </div>
                     <div style="border-top: 1px dotted #f3c6c6; margin: 2px 0;"></div>
                     <div class="dash-item">
-                        <span>📈 總毛利 (七人利潤)：</span> <span class="dash-val" id="stat-profit" style="color: #1e7e34;">$0</span>
+                        <span>📈 估算總毛利 (七人利潤)：</span> <span class="dash-val" id="stat-profit" style="color: #1e7e34;">$0</span>
                     </div>
                     <div class="dash-total">
                         <span>💰 總實收 (收款)：</span> <span id="stat-amount">$0</span>
@@ -436,6 +438,58 @@
         const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpemx4ZW9jb25idXhreXJ0bnFkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NTg4OTgsImV4cCI6MjA5NDMzNDg5OH0.Lu6f3HgJ_wsM-pLhK0j3tNbK7hu_1E19rj63iVn0qqI';
 
         const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        const WAREHOUSE_GAS_URL = 'https://script.google.com/macros/s/AKfycbzpo2NDhA91p09X_oRQeYJHzC6oZde--QIirxEXVmNC69uBfrr1WE8B0Y0iUhq3KHUt/exec';
+
+        let costSummary = {
+            loaded: false,
+            estimation: null // { cardId, costTwd, totalPoints, costPerPoint, redeemDate }
+        };
+
+        // 估算公式：(訂單花費點數 / H欄總點數) * 最新已出貨 C欄台幣成本 X
+        function calcEstimatedOrderCost(orderPts) {
+            const est = costSummary.estimation;
+            if (!est || !est.totalPoints || !est.costTwd || !orderPts) return null;
+            return Math.round((orderPts / est.totalPoints) * est.costTwd);
+        }
+
+        async function fetchCostSummary(forceRender = false) {
+            const badge = document.getElementById('est-rate-badge');
+            try {
+                const res = await fetch(`${WAREHOUSE_GAS_URL}?action=cost_summary&t=${Date.now()}`);
+                const data = await res.json();
+                if (!data || !data.success) throw new Error(data?.error || '回傳格式錯誤');
+
+                costSummary = {
+                    loaded: true,
+                    estimation: data.estimation || null
+                };
+
+                if (badge) {
+                    if (costSummary.estimation) {
+                        const est = costSummary.estimation;
+                        badge.textContent = `📌 估算基準：$${est.costTwd.toLocaleString()} / ${est.totalPoints.toLocaleString()} 點（每點 $${est.costPerPoint.toFixed(4)}・#${est.cardId}）`;
+                        badge.style.background = '#fef3c7';
+                        badge.style.color = '#92400e';
+                        badge.style.borderColor = '#fcd34d';
+                    } else {
+                        badge.textContent = '⚠️ 尚無 E欄=已出貨 且 H欄>0 的估算基準';
+                        badge.style.background = '#fee2e2';
+                        badge.style.color = '#b91c1c';
+                        badge.style.borderColor = '#fca5a5';
+                    }
+                }
+
+                if (forceRender) renderOrders();
+            } catch (err) {
+                console.warn('讀取 N卡倉庫估算基準失敗:', err);
+                if (badge) {
+                    badge.textContent = '⚠️ 估算基準讀取失敗（請確認 GAS 版本）';
+                    badge.style.background = '#fee2e2';
+                    badge.style.color = '#b91c1c';
+                    badge.style.borderColor = '#fca5a5';
+                }
+            }
+        }
 
         let allOrdersData = [];
         let directBOrderIds = new Set();
@@ -593,14 +647,14 @@
                 const lbl = document.getElementById(`lbl-ratio-${k}`);
                 if (lbl) lbl.textContent = profitRatios[k];
             });
-            localStorage.setItem('studio_profit_ratios', JSON.stringify(profitRatios));
+            localStorage.setItem('studio_profit_ratios_v2', JSON.stringify(profitRatios));
             updateCoreRatioSumLabel();
             renderOrders();
         }
 
         function resetProfitRatios() {
             profitRatios = { ...DEFAULT_PROFIT_RATIOS };
-            localStorage.setItem('studio_profit_ratios', JSON.stringify(profitRatios));
+            localStorage.setItem('studio_profit_ratios_v2', JSON.stringify(profitRatios));
             syncRatioInputsFromState();
             renderOrders();
         }
@@ -800,51 +854,7 @@
             }
         }
 
-        function detectOrderAnomalies(order) {
-            const anomalies = [];
-            const status = order.status || 'pending';
-            const finalAmt = parseInt(order.final_amount) || 0;
-            const costAmt = parseInt(order.cost) || 0;
-            const expectedPts = calculateOrderPoints(order.item_name, order.extra_gifts);
-            const refCost = Math.round(expectedPts * (2085 / 10200));
-
-            if ((status === 'delivered' || status === 'completed') && expectedPts > 0 && costAmt <= 0) {
-                anomalies.push({
-                    cls: 'anomaly-missing',
-                    label: `⚠️ 未扣成本 (應扣 ${expectedPts.toLocaleString()} 點)`
-                });
-            }
-
-            if (Array.isArray(order.used_cards) && order.used_cards.length > 0 && expectedPts > 0) {
-                const loggedPts = order.used_cards.reduce((sum, c) => sum + (parseInt(c.pts) || 0), 0);
-                if (loggedPts !== expectedPts) {
-                    anomalies.push({
-                        cls: 'anomaly-pts',
-                        label: `🧩 扣點不符 (紀錄 ${loggedPts.toLocaleString()} / 應扣 ${expectedPts.toLocaleString()})`
-                    });
-                }
-            }
-
-            if (costAmt > 0 && refCost > 0) {
-                const diff = Math.abs(costAmt - refCost);
-                const threshold = Math.max(25, Math.round(refCost * 0.08));
-                if (diff > threshold) {
-                    anomalies.push({
-                        cls: 'anomaly-diff',
-                        label: `🔍 成本偏差 (參考約 $${refCost.toLocaleString()})`
-                    });
-                }
-            }
-
-            if (status === 'completed' && finalAmt > 0 && (finalAmt - costAmt) <= 0) {
-                anomalies.push({
-                    cls: 'anomaly-margin',
-                    label: `📉 毛利異常 ($${(finalAmt - costAmt).toLocaleString()})`
-                });
-            }
-
-            return anomalies;
-        }
+        
 
         let isFetchingOrders = false;
         let needsRefetchOrders = false;
@@ -887,7 +897,7 @@
 
                 // 2. 分頁迴圈撈取所有第五人格訂單（每次 1,000 筆，突破單次上限）
                 const PAGE_SIZE = 1000;
-                const selectColumns = 'id, order_no, game_id, account_info, department, uid, nickname, server_str, realname_status, item_name, final_amount, cost, used_cards, payment_method, receiving_account, cvs_code, extra_gifts, operator, status, line_name, completed_at, created_at, is_transfer, fb_link, master_order, original_amount, payment_proof_url, netease_account';
+                const selectColumns = 'id, order_no, game_id, account_info, department, uid, nickname, server_str, realname_status, item_name, final_amount, payment_method, receiving_account, cvs_code, extra_gifts, operator, status, line_name, completed_at, created_at, is_transfer, fb_link, master_order, original_amount, payment_proof_url, netease_account';
                 let fetchedOrders = [];
                 let from = 0;
 
@@ -975,8 +985,6 @@
             const endDateStr = document.getElementById('end-date').value;
             const dBBox = document.getElementById('directb-filter');
             const directBOnly = !!(dBBox && dBBox.checked);
-            const anomalyBox = document.getElementById('anomaly-filter');
-            const anomalyOnly = !!(anomalyBox && anomalyBox.checked);
 
             const tbody = document.getElementById('orders-body');
             tbody.innerHTML = '';
@@ -1046,34 +1054,23 @@
                 return matchStatus && matchPayment && matchAccount && matchSearch && matchDate && (!directBOnly || order.paid_to_b);
             });
 
-            const anomalyMap = new Map();
-            baseFiltered.forEach(order => {
-                anomalyMap.set(order.id, detectOrderAnomalies(order));
-            });
-
-            const totalAnomalyCount = Array.from(anomalyMap.values()).filter(list => list.length > 0).length;
-            const badgeEl = document.getElementById('anomaly-count-badge');
-            if (badgeEl) badgeEl.textContent = totalAnomalyCount;
-
-            currentlyFilteredOrders = anomalyOnly
-                ? baseFiltered.filter(order => (anomalyMap.get(order.id) || []).length > 0)
-                : baseFiltered;
+            currentlyFilteredOrders = baseFiltered;
 
             currentlyFilteredOrders.forEach(order => {
                 const tr = document.createElement('tr');
-                const orderAnomalies = anomalyMap.get(order.id) || [];
-                if (orderAnomalies.length > 0) tr.classList.add('row-anomaly');
+                const orderPts = calculateOrderPoints(order.item_name, order.extra_gifts);
+                const estCost = calcEstimatedOrderCost(orderPts);
 
                 if (order.status === 'delivered') {
                     totalDeliveredCount++;
-                    totalDeliveredPoints += calculateOrderPoints(order.item_name, order.extra_gifts);
-                    totalDeliveredCost += (parseInt(order.cost) || 0);
+                    totalDeliveredPoints += orderPts;
+                    totalDeliveredCost += (estCost || 0);
                 }
 
                 if (order.status === 'completed') {
                     totalCompletedCount++;
                     totalCompletedAmount += (parseInt(order.final_amount) || 0);
-                    totalCompletedCost += (parseInt(order.cost) || 0);
+                    totalCompletedCost += (estCost || 0);
                     count60 += (parseInt(order.extra_gifts) || 0);
 
                     // 2. 在 if (order.status === 'completed') 裡面
@@ -1249,26 +1246,25 @@
                 `;
 
                 const finalAmt = parseInt(order.final_amount) || 0;
-                const costAmt = parseInt(order.cost) || 0;
-                const profit = finalAmt - costAmt;
 
                 let costDisplayHtml = '';
-                if (costAmt > 0) {
+                if (estCost !== null) {
+                    const profit = finalAmt - estCost;
+                    // 合併副單（$0）不顯示負毛利，避免誤看成虧損
+                    const marginHtml = finalAmt > 0
+                        ? `<span style="color: ${profit >= 0 ? '#1e7e34' : '#b91c1c'}; background: ${profit >= 0 ? '#e3fbe3' : '#fee2e2'}; padding: 2px 6px; border-radius: 4px; display: inline-block;">
+                            📈 估算毛利: $${profit.toLocaleString()}
+                        </span>`
+                        : '';
                     costDisplayHtml = `
                         <div style="font-size: 11px; margin-top: 6px; display: flex; flex-direction: column; gap: 3px;">
-                            <span style="color: #856404; background: #fff3cd; padding: 2px 6px; border-radius: 4px; display: inline-block;">
-                                📦 成本: $${costAmt.toLocaleString()}
+                            <span style="color: #856404; background: #fff3cd; padding: 2px 6px; border-radius: 4px; display: inline-block;" title="依 ${orderPts.toLocaleString()} 點換算">
+                                📦 估算成本: $${estCost.toLocaleString()}
                             </span>
-                            <span style="color: #1e7e34; background: #e3fbe3; padding: 2px 6px; border-radius: 4px; display: inline-block;">
-                                📈 毛利: $${profit.toLocaleString()}
-                            </span>
+                            ${marginHtml}
                         </div>
                     `;
                 }
-
-                const anomalyBadgesHtml = orderAnomalies.length > 0
-                    ? `<div style="margin-top: 4px;">${orderAnomalies.map(a => `<span class="anomaly-badge ${a.cls}">${a.label}</span>`).join('')}</div>`
-                    : '';
 
                 const neteaseBadgeHtml = order.netease_account
                     ? `<span class="status-badge" style="background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe;">${order.netease_account}</span>`
@@ -1277,7 +1273,6 @@
                 tr.innerHTML = `
                     <td>
                         <strong>${order.order_no || '---'}</strong>
-                        ${anomalyBadgesHtml}
                         ${order.paid_to_b ? `<br><span style="font-size: 11px; background: #ccfbf1; color: #0f766e; padding: 2px 4px; border-radius: 4px; font-weight: 700; display: inline-block; margin-top: 4px;">💠 直接轉B</span>` : ''}
                         ${order.master_order ? `<br><span style="font-size: 11px; background: #eee; padding: 2px 4px; border-radius: 4px; color: #666; display: inline-block; margin-top: 4px;">🔗 併入: ${order.master_order}</span>` : ''}
                     </td>
@@ -1412,12 +1407,11 @@
                 }
 
                 return [
-                    `\t${order.order_no || '---'}`, 
+                    `\t${order.order_no || '---'}`,
                     order.operator || "一般",
-                    order.netease_account || "未指定",
                     order.is_transfer ? "是" : "否",
                     displayGameName,
-                    infoStr,      
+                    infoStr,
                     order.nickname || "---",
                     order.line_name || "未綁定",
                     order.fb_link || "未提供",
@@ -1427,7 +1421,8 @@
                     order.payment_method || "---",
                     order.receiving_account || "未指定",
                     statusMap[order.status] || order.status || "未付款",
-                    order.completed_at ? fmtTaipei(order.completed_at) : fmtTaipei(order.created_at)
+                    order.completed_at ? fmtTaipei(order.completed_at) : fmtTaipei(order.created_at),
+                    order.netease_account || "未指定"
                 ];
             });
 
@@ -1622,73 +1617,23 @@
             const { error } = await supabaseClient.from('orders').update(updatePayload).eq('id', orderId);
         
             if (error) {
-                alert('狀態更新失敗：' + error.message); 
-            } else {
-                const currentCost = parseInt(currentOrder.cost) || 0;
-                const GAS_URL = 'https://script.google.com/macros/s/AKfycbzpo2NDhA91p09X_oRQeYJHzC6oZde--QIirxEXVmNC69uBfrr1WE8B0Y0iUhq3KHUt/exec'; 
-
-                if (newStatus === 'delivered') {
-                    fetch(GAS_URL, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({
-                            type: 'delivered_notify',
-                            orderData: {
-                                id: currentOrder.id,
-                                order_no: currentOrder.order_no,
-                                nickname: currentOrder.nickname,
-                                item_name: currentOrder.item_name,
-                                final_amount: currentOrder.final_amount,
-                                payment_proof_url: currentOrder.payment_proof_url
-                            }
-                        })
-                    }).catch(e => console.log('派發通知失敗', e));
-
-                    if (currentCost > 0) {
-                        console.log('🔒 系統攔截：此單已扣過點數與成本，跳過重複扣款。');
-                    } else {
-                        const requiredPts = calculateOrderPoints(currentOrder.item_name, currentOrder.extra_gifts);
-                        if (requiredPts > 0) {
-                            fetch(GAS_URL, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                                body: JSON.stringify({ type: 'deduct_points', orderId: currentOrder.id, requiredPoints: requiredPts })
-                            }).then(r => r.json()).then(d => {
-                                if (d && d.queued) {
-                                    alert(`⏳ N卡池剩餘 ${d.poolPts} 點，此單應扣 ${d.requiredPoints} 點。\n已登記「待扣佇列」，補池後會自動扣足，訂單流程不受影響。`);
-                                }
-                            }).catch(e => console.log('扣點請求失敗', e));
+                alert('狀態更新失敗：' + error.message);
+            } else if (newStatus === 'delivered') {
+                fetch(WAREHOUSE_GAS_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({
+                        type: 'delivered_notify',
+                        orderData: {
+                            id: currentOrder.id,
+                            order_no: currentOrder.order_no,
+                            nickname: currentOrder.nickname,
+                            item_name: currentOrder.item_name,
+                            final_amount: currentOrder.final_amount,
+                            payment_proof_url: currentOrder.payment_proof_url
                         }
-                    }
-                }
-                else if (newStatus === 'completed') {
-                    if (currentCost > 0) {
-                        console.log('🔒 系統攔截：此單已扣過點數與成本，跳過重複扣款。');
-                    } else {
-                        const requiredPts = calculateOrderPoints(currentOrder.item_name, currentOrder.extra_gifts);
-                        if (requiredPts > 0) {
-                            fetch(GAS_URL, {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                                body: JSON.stringify({ type: 'deduct_points', orderId: currentOrder.id, requiredPoints: requiredPts })
-                            }).then(r => r.json()).then(d => {
-                                if (d && d.queued) {
-                                    alert(`⏳ N卡池剩餘 ${d.poolPts} 點，此單應扣 ${d.requiredPoints} 點。\n已登記「待扣佇列」，補池後會自動扣足，訂單流程不受影響。`);
-                                }
-                            }).catch(e => console.log('扣點請求失敗', e));
-                        }
-                    }
-                }
-                else if (newStatus === 'cancelled' || newStatus === 'pending' || newStatus === 'checking') {
-                    if (currentCost > 0 && currentOrder.used_cards) {
-                        console.log('⏪ 啟動精準退點程序...');
-                        fetch(GAS_URL, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({ type: 'refund_points', orderId: currentOrder.id, usedCards: currentOrder.used_cards })
-                        }).catch(e => console.log('退點請求失敗', e));
-                    }
-                }
+                    })
+                }).catch(e => console.log('派發通知失敗', e));
             }
             fetchOrders();
         }
@@ -1880,10 +1825,13 @@
             .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, (payload) => { fetchOrders(); })
             .subscribe();
 
-        syncRatioInputsFromState();
-        initNeteaseSelect();
-        syncRatioInputsFromState();
-        fetchOrders();
+        async function initPage() {
+            syncRatioInputsFromState();
+            initNeteaseSelect();
+            await fetchCostSummary(false); // 先拿到最新已出貨 X 元 / H 欄點數，再渲染列表
+            await fetchOrders();
+        }
+        initPage();
     </script>
 </body>
 </html>
