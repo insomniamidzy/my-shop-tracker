@@ -250,15 +250,13 @@
                     </select>
                 </div>
 
-                <label style="display: flex; align-items: center; gap: 5px; font-size: 14px; color: #0f766e; font-weight: 600; cursor: pointer; white-space: nowrap;" title="只顯示標記為「直接轉入B帳」的訂單">
-                    <input type="checkbox" id="directb-filter" onchange="renderOrders()" style="accent-color: #0d9488; width: 16px; height: 16px;"> 💠 只看直接轉B
-                </label>
 
                 
 
                 <button id="btn-recalc-topup" onclick="recalculateCurrentListTopupFields()" class="btn-recalc" title="依目前列表訂單的品項與贈品重算 759/203/60 欄位並寫入 Supabase">🔄 重算 759/203/60 欄位</button>
                 <button onclick="exportToCSV()" class="btn-export">📥 匯出顯示資料</button>
-                <button onclick="openConfigModal()" class="btn-config" style="margin-left: auto;">⚙️ 設定</button>
+                <button onclick="openAccountsModal()" class="btn-config" style="margin-left: auto; background: #0f766e;">🏦 管理帳號</button>
+                <button onclick="openConfigModal()" class="btn-config">⚙️ 設定</button>
             </div>
         </div>
 
@@ -465,6 +463,71 @@
         </div>
     </div>
 
+    <div id="accounts-modal" onclick="if (event.target === this) closeAccountsModal()" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 1001; padding: 16px; box-sizing: border-box;">
+        <div style="background: white; border-radius: 12px; width: 100%; max-width: 560px; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 12px 30px rgba(0,0,0,0.22); overflow: hidden;">
+            <!-- 固定頂欄 -->
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #e5e7eb; flex-shrink: 0;">
+                <h3 style="margin: 0; font-size: 16px; color: #111827;">🏦 管理收款帳戶 / 出貨 NetEase 帳號</h3>
+                <button type="button" onclick="closeAccountsModal()" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #6b7280; padding: 0 4px;">✕</button>
+            </div>
+
+            <!-- 頁籤切換 -->
+            <div style="display: flex; gap: 8px; padding: 12px 20px 0 20px; border-bottom: 1px solid #e5e7eb; flex-shrink: 0;">
+                <button type="button" id="tab-btn-receiving" onclick="switchAccountsTab('receiving')" style="padding: 8px 14px; border: none; border-bottom: 3px solid #0f766e; background: transparent; color: #0f766e; font-weight: 700; font-size: 13px; cursor: pointer;">🏦 收款帳戶（同步 ledger）</button>
+                <button type="button" id="tab-btn-netease" onclick="switchAccountsTab('netease')" style="padding: 8px 14px; border: none; border-bottom: 3px solid transparent; background: transparent; color: #6b7280; font-weight: 700; font-size: 13px; cursor: pointer;">🎮 出貨 NetEase 帳號</button>
+            </div>
+
+            <!-- 可捲動內容區 -->
+            <div style="padding: 16px 20px; overflow-y: auto; flex: 1;">
+                <!-- Tab 1: 收款帳戶 -->
+                <div id="tab-panel-receiving">
+                    <div id="receiving-accounts-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px;"></div>
+
+                    <form id="receiving-account-form" onsubmit="saveReceivingAccount(event)" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px;">
+                        <div style="font-size: 13px; font-weight: 700; color: #0f172a;">➕ 新增 / 編輯收款帳戶</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                            <div>
+                                <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 3px;">帳戶名稱（必填）</label>
+                                <input type="text" id="acc-form-name" placeholder="例：沐恩-台新" required style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 3px;">銀行 / 機構代碼</label>
+                                <input type="text" id="acc-form-bank" placeholder="例：台新銀行 (812)" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 3px;">轉帳帳號</label>
+                                <input type="text" id="acc-form-number" placeholder="例：20121000123456" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 3px;">戶名</label>
+                                <input type="text" id="acc-form-holder" placeholder="例：林*恩" style="width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                            </div>
+                        </div>
+                        <div id="acc-rename-hint" style="display: none; font-size: 11px; color: #b45309;">⚠️ 若修改「帳戶名稱」，歷史訂單仍會保留原本記錄的名稱（不回溯覆寫）。</div>
+                        <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 2px;">
+                            <button type="button" id="btn-cancel-receiving-edit" onclick="resetReceivingAccountForm()" style="display: none; padding: 7px 12px; background: #e2e8f0; color: #334155; border: none; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">取消編輯</button>
+                            <button type="submit" id="btn-save-receiving" style="padding: 7px 14px; background: #0f766e; color: white; border: none; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer;">＋ 新增收款帳戶</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Tab 2: 出貨 NetEase 帳號 -->
+                <div id="tab-panel-netease" style="display: none;">
+                    <div id="netease-accounts-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px;"></div>
+
+                    <form id="netease-account-form" onsubmit="addNeteaseAccount(event)" style="background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 10px; padding: 14px; display: flex; gap: 8px; align-items: flex-end;">
+                        <div style="flex: 1;">
+                            <label style="display: block; font-size: 12px; font-weight: 700; color: #3730a3; margin-bottom: 4px;">新增出貨 NetEase 帳號名稱</label>
+                            <input type="text" id="netease-form-name" placeholder="例：NetEase - studio02" required style="width: 100%; padding: 8px 10px; border: 1px solid #a5b4fc; border-radius: 6px; font-size: 13px; box-sizing: border-box;">
+                        </div>
+                        <button type="submit" id="btn-save-netease" style="padding: 8px 14px; background: #4338ca; color: white; border: none; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;">＋ 新增</button>
+                    </form>
+                    <div style="font-size: 11px; color: #64748b; margin-top: 8px;">💡 點清單右側「設為使用中」會同步切換頂部的「目前出貨 NetEase」下拉選單與 Supabase 紀錄。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         const SUPABASE_URL = 'https://sizlxeoconbuxkyrtnqd.supabase.co';
         const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpemx4ZW9jb25idXhreXJ0bnFkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NTg4OTgsImV4cCI6MjA5NDMzNDg5OH0.Lu6f3HgJ_wsM-pLhK0j3tNbK7hu_1E19rj63iVn0qqI';
@@ -524,7 +587,6 @@
         }
 
         let allOrdersData = [];
-        let directBOrderIds = new Set();
         let currentlyFilteredOrders = []; 
 
         let archivedPoints = 0;
@@ -533,39 +595,76 @@
         let RECEIVING_ACCOUNTS = [];
         let ACCOUNT_BANK_INFO = {};
 
+        let receivingAccountsConfig = [];
+        let NETEASE_ACCOUNTS = ['NetEase - easontsai0129']; // 欄位未建立時的保底值
+
+        const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[c]));
+
         function applyReceivingAccountsConfig(rawList) {
-            const list = Array.isArray(rawList) ? rawList : [];
+            let list = rawList;
+            if (typeof list === 'string') {
+                try { list = JSON.parse(list); } catch (e) { list = []; }
+            }
+            if (!Array.isArray(list)) return;
+
+            const normalized = [];
             const names = [];
             const bankMap = {};
 
             list.forEach(item => {
+                let obj = null;
                 if (typeof item === 'string') {
                     const n = item.trim();
-                    if (n && !names.includes(n)) names.push(n);
+                    if (n) obj = { name: n, bank: '', account: '', holder: '' };
                 } else if (item && typeof item === 'object') {
                     const n = String(item.name || '').trim();
-                    if (!n || names.includes(n)) return;
-                    names.push(n);
-                    if (item.bank || item.account || item.holder) {
-                        bankMap[n] = {
-                            bank: String(item.bank || ''),
-                            account: String(item.account || ''),
-                            name: String(item.holder || '')
+                    if (n) {
+                        obj = {
+                            name: n,
+                            bank: String(item.bank || '').trim(),
+                            account: String(item.account || '').trim(),
+                            holder: String(item.holder || '').trim()
                         };
                     }
                 }
+                if (!obj || names.includes(obj.name)) return;
+                names.push(obj.name);
+                normalized.push(obj);
+                if (obj.bank || obj.account || obj.holder) {
+                    bankMap[obj.name] = {
+                        bank: obj.bank,
+                        account: obj.account,
+                        name: obj.holder
+                    };
+                }
             });
 
+            receivingAccountsConfig = normalized;
             RECEIVING_ACCOUNTS = names;
             ACCOUNT_BANK_INFO = bankMap;
         }
-        // 統一管理你們的 NetEase Pay 出貨帳戶清單
-        const NETEASE_ACCOUNTS = [
-            'NetEase - easontsai0129',
-        ];
-        function initNeteaseSelect() {
+
+        function applyNeteaseAccountsConfig(rawList) {
+            let list = rawList;
+            if (typeof list === 'string') {
+                try { list = JSON.parse(list); } catch (e) { list = []; }
+            }
+            if (!Array.isArray(list)) return;
+
+            const cleaned = [];
+            list.forEach(item => {
+                const n = String(item || '').trim();
+                if (n && !cleaned.includes(n)) cleaned.push(n);
+            });
+            NETEASE_ACCOUNTS = cleaned;
+        }
+
+        function initNeteaseSelect(preferredValue) {
             const sel = document.getElementById('active-netease-select');
             if (!sel) return;
+            const prevVal = preferredValue !== undefined ? (preferredValue || '') : sel.value;
             while (sel.options.length > 1) sel.remove(1);
             NETEASE_ACCOUNTS.forEach(acc => {
                 const opt = document.createElement('option');
@@ -573,6 +672,13 @@
                 opt.textContent = acc;
                 sel.appendChild(opt);
             });
+            if (prevVal && !NETEASE_ACCOUNTS.includes(prevVal)) {
+                const extraOpt = document.createElement('option');
+                extraOpt.value = prevVal;
+                extraOpt.textContent = `${prevVal}（已不在清單）`;
+                sel.appendChild(extraOpt);
+            }
+            sel.value = prevVal || '';
         }
 
         async function updateActiveNeteaseAccount(selectEl) {
@@ -612,6 +718,8 @@
 
             if (prevValue && (prevValue === 'all' || prevValue === '__unassigned__' || RECEIVING_ACCOUNTS.includes(prevValue))) {
                 filterEl.value = prevValue;
+            } else {
+                filterEl.value = 'all';
             }
         }
 
@@ -937,12 +1045,10 @@
                     if (!statsError && statsData) {
                         archivedPoints = statsData.archived_used_points || 0;
                         manualOffset = statsData.manual_offset_points || 0;
-                        const neteaseSel = document.getElementById('active-netease-select');
-                        if (neteaseSel) {
-                            neteaseSel.value = statsData.active_netease_account || NETEASE_ACCOUNTS[0];
-                        }
                         applyReceivingAccountsConfig(statsData.receiving_accounts);
                         initAccountFilter();
+                        applyNeteaseAccountsConfig(statsData.netease_accounts);
+                        initNeteaseSelect(statsData.active_netease_account || NETEASE_ACCOUNTS[0] || '');
                     }
                 } catch (err) {
                     console.error("無法讀取系統校正數據", err);
@@ -986,32 +1092,7 @@
                     return true;
                 });
 
-                // 3. 分頁撈取「直接轉B」標記
-                try {
-                    const newDirectBIds = new Set();
-                    let dBFrom = 0;
-
-                    while (true) {
-                        const { data: dBData, error: dBError } = await supabaseClient
-                            .from('orders')
-                            .select('id' )
-                            .eq('paid_to_b', true)
-                            .order('id', { ascending: false })
-                            .range(dBFrom, dBFrom + PAGE_SIZE - 1);
-
-                        if (dBError) throw dBError;
-                        if (!dBData || dBData.length === 0) break;
-
-                        dBData.forEach(r => newDirectBIds.add(r.id));
-                        if (dBData.length < PAGE_SIZE) break;
-                        dBFrom += PAGE_SIZE;
-                    }
-
-                    directBOrderIds = newDirectBIds;
-                    allOrdersData.forEach(o => { o.paid_to_b = directBOrderIds.has(o.id); });
-                } catch (dBErr) {
-                    console.warn('paid_to_b 查詢失敗（欄位可能未建立）', dBErr);
-                }
+                
 
                 renderOrders();
             } finally {
@@ -1036,8 +1117,6 @@
             const searchTerm = document.getElementById('search-input').value.toLowerCase();
             const startDateStr = document.getElementById('start-date').value;
             const endDateStr = document.getElementById('end-date').value;
-            const dBBox = document.getElementById('directb-filter');
-            const directBOnly = !!(dBBox && dBBox.checked);
 
             const tbody = document.getElementById('orders-body');
             tbody.innerHTML = '';
@@ -1104,7 +1183,7 @@
                         matchDate = false;
                     }
                 }
-                return matchStatus && matchPayment && matchAccount && matchSearch && matchDate && (!directBOnly || order.paid_to_b);
+                return matchStatus && matchPayment && matchAccount && matchSearch && matchDate;
             });
 
             currentlyFilteredOrders = baseFiltered;
@@ -1294,7 +1373,6 @@
                         ${order.order_no ? `<a href="https://script.google.com/macros/s/AKfycbyBkdHaOLKtetFtUBctyx2cNaGFFPoh93SzhrvkghYshwi5gNs1PFe6YWUVL9Muk4_kbQ/exec?orderNo=${order.order_no}" target="_blank" rel="noopener noreferrer" class="btn-copy" style="display: block; text-align: center; text-decoration: none;">🔗 開啟上傳網址</a>` : ''}
                         ${order.order_no ? `<button class="btn-copy" style="display: block; text-align: center;" onclick="copyPaymentAndUploadInfo('${order.id}', this)">📋 複製付款與上傳說明</button>` : ''}
                         ${viewProofBtnHtml}
-                        <button class="btn-copy" style="display: block; text-align: center; font-size: 11px; ${order.paid_to_b ? 'background: #0d9488;' : 'background: #94a3b8;'}" onclick="togglePaidToB('${order.id}')">${order.paid_to_b ? '💠 直接轉B ✓' : '💠 標記直接轉B'}</button>
                     </div>
                 `;
 
@@ -1326,7 +1404,6 @@
                 tr.innerHTML = `
                     <td>
                         <strong>${order.order_no || '---'}</strong>
-                        ${order.paid_to_b ? `<br><span style="font-size: 11px; background: #ccfbf1; color: #0f766e; padding: 2px 4px; border-radius: 4px; font-weight: 700; display: inline-block; margin-top: 4px;">💠 直接轉B</span>` : ''}
                         ${order.master_order ? `<br><span style="font-size: 11px; background: #eee; padding: 2px 4px; border-radius: 4px; color: #666; display: inline-block; margin-top: 4px;">🔗 併入: ${order.master_order}</span>` : ''}
                     </td>
                     <td>${operatorBadge}</td>
@@ -1569,23 +1646,7 @@
             }
         }
 
-        async function togglePaidToB(orderId) {
-            const order = allOrdersData.find(o => String(o.id) === String(orderId));
-            if (!order) return;
-            const newValue = !order.paid_to_b;
-            const msg = newValue
-                ? `確定要將訂單 ${order.order_no || '#' + orderId} 標記為「直接轉入B帳」嗎？\n標記後這筆實收 $${(parseInt(order.final_amount) || 0).toLocaleString()} 不會計入金流管控的 A 帳營收（已完成訂單才受影響）。`
-                : `確定要取消訂單 ${order.order_no || '#' + orderId} 的「直接轉B」標記嗎？\n取消後（若是已完成訂單）實收會回到 A 帳營收。`;
-            if (!confirm(msg)) return;
-            const { error } = await supabaseClient.from('orders').update({ paid_to_b: newValue }).eq('id', orderId);
-            if (error) {
-                alert('❌ 更新失敗：' + error.message);
-                return;
-            }
-            order.paid_to_b = newValue;
-            if (newValue) directBOrderIds.add(order.id); else directBOrderIds.delete(order.id);
-            renderOrders();
-        }
+        
 
         async function updateOrderStatus(selectElement) {
             const orderId = selectElement.getAttribute('data-id');
@@ -1882,6 +1943,270 @@
             saveBtn.innerText = '💾 儲存並更新'; saveBtn.disabled = false;
             if (error) { alert('❌ Token 更新失敗：' + error.message); } 
             else { alert('✅ Token 已成功存入！'); closeConfigModal(); }
+        }
+        let editingReceivingIdx = -1;
+
+        async function openAccountsModal(defaultTab = 'receiving') {
+            document.getElementById('accounts-modal').style.display = 'flex';
+            switchAccountsTab(defaultTab);
+            resetReceivingAccountForm();
+
+            // 打開時先同步最新雲端資料，避免兩人同時編輯時互相覆蓋
+            const { data, error } = await supabaseClient
+                .from('system_stats')
+                .select('*')
+                .eq('id', 1)
+                .single();
+
+            if (!error && data) {
+                applyReceivingAccountsConfig(data.receiving_accounts);
+                initAccountFilter();
+                applyNeteaseAccountsConfig(data.netease_accounts);
+                initNeteaseSelect(data.active_netease_account || NETEASE_ACCOUNTS[0] || '');
+            }
+            renderReceivingAccountsList();
+            renderNeteaseAccountsList();
+        }
+
+        function closeAccountsModal() {
+            document.getElementById('accounts-modal').style.display = 'none';
+            resetReceivingAccountForm();
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeAccountsModal();
+                closeConfigModal();
+            }
+        });
+
+        function switchAccountsTab(tab) {
+            const isRec = tab === 'receiving';
+            document.getElementById('tab-panel-receiving').style.display = isRec ? 'block' : 'none';
+            document.getElementById('tab-panel-netease').style.display = isRec ? 'none' : 'block';
+
+            const btnRec = document.getElementById('tab-btn-receiving');
+            const btnNet = document.getElementById('tab-btn-netease');
+            btnRec.style.borderBottomColor = isRec ? '#0f766e' : 'transparent';
+            btnRec.style.color = isRec ? '#0f766e' : '#6b7280';
+            btnNet.style.borderBottomColor = isRec ? 'transparent' : '#4338ca';
+            btnNet.style.color = isRec ? '#6b7280' : '#4338ca';
+        }
+
+        function renderReceivingAccountsList() {
+            const container = document.getElementById('receiving-accounts-list');
+            if (!container) return;
+            if (receivingAccountsConfig.length === 0) {
+                container.innerHTML = '<div style="font-size: 13px; color: #64748b; text-align: center; padding: 12px;">目前尚無收款帳戶，請從下方新增。</div>';
+                return;
+            }
+            container.innerHTML = receivingAccountsConfig.map((a, idx) => {
+                const info = [a.bank, a.account, a.holder].filter(Boolean).map(escHtml).join(' ｜ ') || '尚未填寫銀行轉帳資訊';
+                return `
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff;">
+                        <div style="min-width: 0;">
+                            <div style="font-size: 13.5px; font-weight: 700; color: #0f172a;">🏦 ${escHtml(a.name)}</div>
+                            <div style="font-size: 11.5px; color: #64748b; margin-top: 2px; word-break: break-all;">${info}</div>
+                        </div>
+                        <div style="display: flex; gap: 6px; flex-shrink: 0;">
+                            <button type="button" onclick="editReceivingAccount(${idx})" style="padding: 4px 10px; background: #e0f2fe; color: #0369a1; border: none; border-radius: 5px; font-size: 12px; font-weight: 700; cursor: pointer;">編輯</button>
+                            <button type="button" onclick="deleteReceivingAccount(${idx})" style="padding: 4px 10px; background: #fee2e2; color: #b91c1c; border: none; border-radius: 5px; font-size: 12px; font-weight: 700; cursor: pointer;">刪除</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function editReceivingAccount(idx) {
+            const a = receivingAccountsConfig[idx];
+            if (!a) return;
+            editingReceivingIdx = idx;
+            document.getElementById('acc-form-name').value = a.name;
+            document.getElementById('acc-form-bank').value = a.bank;
+            document.getElementById('acc-form-number').value = a.account;
+            document.getElementById('acc-form-holder').value = a.holder;
+            document.getElementById('btn-save-receiving').textContent = '💾 儲存修改';
+            document.getElementById('btn-cancel-receiving-edit').style.display = 'inline-block';
+            document.getElementById('acc-rename-hint').style.display = 'block';
+        }
+
+        function resetReceivingAccountForm() {
+            editingReceivingIdx = -1;
+            const form = document.getElementById('receiving-account-form');
+            if (form) form.reset();
+            const btn = document.getElementById('btn-save-receiving');
+            if (btn) btn.textContent = '＋ 新增收款帳戶';
+            const cancelBtn = document.getElementById('btn-cancel-receiving-edit');
+            if (cancelBtn) cancelBtn.style.display = 'none';
+            const hint = document.getElementById('acc-rename-hint');
+            if (hint) hint.style.display = 'none';
+        }
+
+        async function saveReceivingAccount(e) {
+            e.preventDefault();
+            const name = document.getElementById('acc-form-name').value.trim();
+            const bank = document.getElementById('acc-form-bank').value.trim();
+            const account = document.getElementById('acc-form-number').value.trim();
+            const holder = document.getElementById('acc-form-holder').value.trim();
+
+            if (!name) {
+                alert('⚠️ 請填寫帳戶名稱！');
+                return;
+            }
+            if (receivingAccountsConfig.some((a, i) => a.name === name && i !== editingReceivingIdx)) {
+                alert(`⚠️ 已存在名稱為「${name}」的收款帳戶，請換一個名稱！`);
+                return;
+            }
+
+            const btn = document.getElementById('btn-save-receiving');
+            btn.disabled = true;
+            const nextList = [...receivingAccountsConfig];
+            const entry = { name, bank, account, holder };
+            if (editingReceivingIdx >= 0) nextList[editingReceivingIdx] = entry;
+            else nextList.push(entry);
+
+            try {
+                const { error } = await supabaseClient
+                    .from('system_stats')
+                    .update({ receiving_accounts: nextList })
+                    .eq('id', 1);
+                if (error) throw error;
+
+                applyReceivingAccountsConfig(nextList);
+                initAccountFilter();
+                resetReceivingAccountForm();
+                renderReceivingAccountsList();
+                renderOrders();
+            } catch (err) {
+                alert('❌ 儲存收款帳戶失敗：' + err.message);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function deleteReceivingAccount(idx) {
+            const target = receivingAccountsConfig[idx];
+            if (!target) return;
+            if (!confirm(`確定要刪除收款帳戶「${target.name}」嗎？\n（歷史訂單會保留原本的帳戶名稱，不影響舊帳紀錄；ledger.html 重新整理後會同步更新選單。）`)) return;
+
+            const nextList = receivingAccountsConfig.filter((_, i) => i !== idx);
+            try {
+                const { error } = await supabaseClient
+                    .from('system_stats')
+                    .update({ receiving_accounts: nextList })
+                    .eq('id', 1);
+                if (error) throw error;
+
+                if (editingReceivingIdx === idx) resetReceivingAccountForm();
+                else if (editingReceivingIdx > idx) editingReceivingIdx--;
+
+                applyReceivingAccountsConfig(nextList);
+                initAccountFilter();
+                renderReceivingAccountsList();
+                renderOrders();
+            } catch (err) {
+                alert('❌ 刪除收款帳戶失敗：' + err.message);
+            }
+        }
+
+        function renderNeteaseAccountsList() {
+            const container = document.getElementById('netease-accounts-list');
+            if (!container) return;
+            const activeVal = document.getElementById('active-netease-select')?.value || '';
+            if (NETEASE_ACCOUNTS.length === 0) {
+                container.innerHTML = '<div style="font-size: 13px; color: #64748b; text-align: center; padding: 12px;">目前尚無出貨 NetEase 帳號，請從下方新增。</div>';
+                return;
+            }
+            container.innerHTML = NETEASE_ACCOUNTS.map((acc, idx) => {
+                const isActive = acc === activeVal;
+                return `
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid ${isActive ? '#818cf8' : '#e2e8f0'}; border-radius: 8px; background: ${isActive ? '#eef2ff' : '#fff'};">
+                        <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                            <span style="font-size: 13.5px; font-weight: 700; color: #1e1b4b; word-break: break-all;">🎮 ${escHtml(acc)}</span>
+                            ${isActive ? '<span style="font-size: 11px; font-weight: 700; background: #4338ca; color: #fff; padding: 2px 7px; border-radius: 999px; white-space: nowrap;">使用中</span>' : ''}
+                        </div>
+                        <div style="display: flex; gap: 6px; flex-shrink: 0;">
+                            ${!isActive ? `<button type="button" onclick="setActiveNeteaseFromModal(${idx})" style="padding: 4px 10px; background: #e0e7ff; color: #3730a3; border: none; border-radius: 5px; font-size: 12px; font-weight: 700; cursor: pointer;">設為使用中</button>` : ''}
+                            <button type="button" onclick="deleteNeteaseAccount(${idx})" style="padding: 4px 10px; background: #fee2e2; color: #b91c1c; border: none; border-radius: 5px; font-size: 12px; font-weight: 700; cursor: pointer;">刪除</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        async function addNeteaseAccount(e) {
+            e.preventDefault();
+            const input = document.getElementById('netease-form-name');
+            const name = input.value.trim();
+            if (!name) return;
+            if (NETEASE_ACCOUNTS.includes(name)) {
+                alert(`⚠️ 已存在「${name}」！`);
+                return;
+            }
+
+            const btn = document.getElementById('btn-save-netease');
+            btn.disabled = true;
+            const nextList = [...NETEASE_ACCOUNTS, name];
+            const currentActive = document.getElementById('active-netease-select')?.value || '';
+            const payload = { netease_accounts: nextList };
+            if (!currentActive) payload.active_netease_account = name;
+
+            try {
+                const { error } = await supabaseClient
+                    .from('system_stats')
+                    .update(payload)
+                    .eq('id', 1);
+                if (error) throw error;
+
+                NETEASE_ACCOUNTS = nextList;
+                initNeteaseSelect(currentActive || name);
+                input.value = '';
+                renderNeteaseAccountsList();
+            } catch (err) {
+                alert('❌ 新增出貨帳號失敗（請確認已執行新增 netease_accounts 欄位的 SQL）：' + err.message);
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function setActiveNeteaseFromModal(idx) {
+            const acc = NETEASE_ACCOUNTS[idx];
+            if (!acc) return;
+            try {
+                const { error } = await supabaseClient
+                    .from('system_stats')
+                    .update({ active_netease_account: acc })
+                    .eq('id', 1);
+                if (error) throw error;
+                initNeteaseSelect(acc);
+                renderNeteaseAccountsList();
+            } catch (err) {
+                alert('❌ 切換出貨帳號失敗：' + err.message);
+            }
+        }
+
+        async function deleteNeteaseAccount(idx) {
+            const target = NETEASE_ACCOUNTS[idx];
+            if (!target) return;
+            if (!confirm(`確定要刪除出貨 NetEase 帳號「${target}」嗎？`)) return;
+
+            const nextList = NETEASE_ACCOUNTS.filter((_, i) => i !== idx);
+            const currentActive = document.getElementById('active-netease-select')?.value || '';
+            const nextActive = (currentActive === target) ? (nextList[0] || null) : (currentActive || null);
+
+            try {
+                const { error } = await supabaseClient
+                    .from('system_stats')
+                    .update({ netease_accounts: nextList, active_netease_account: nextActive })
+                    .eq('id', 1);
+                if (error) throw error;
+
+                NETEASE_ACCOUNTS = nextList;
+                initNeteaseSelect(nextActive || '');
+                renderNeteaseAccountsList();
+            } catch (err) {
+                alert('❌ 刪除出貨帳號失敗：' + err.message);
+            }
         }
 
         const ordersListener = supabaseClient

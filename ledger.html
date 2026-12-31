@@ -902,7 +902,7 @@ create policy "Allow public access to ledger_records"
             for (let from = 0; ; from += ORDER_PAGE) {
                 const { data: pageData, error: pageErr } = await supabaseClient
                     .from('orders')
-                    .select('id, status, final_amount, cost, item_name, extra_gifts, completed_at, created_at, order_no, nickname')
+                    .select('id, status, final_amount, item_name, extra_gifts, completed_at, created_at, order_no, nickname, receiving_account')
                     .in('status', ['delivered', 'completed'])
                     .order('created_at', { ascending: false })
                     .range(from, from + ORDER_PAGE - 1);
