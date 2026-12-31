@@ -716,9 +716,6 @@ create policy "Allow public access to ledger_records"
         document.getElementById('toggle-auto-order').checked = includeAutoOrderRevenue;
         document.getElementById('tx-date').value = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
 
-
-        if (monthEl) monthEl.value = nowMonth;
-
         handleTxTypeChange();
         fetchAllCloudData(true);
         fetchWarehouseStats(false);
