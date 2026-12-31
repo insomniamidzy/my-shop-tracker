@@ -1093,11 +1093,6 @@ create policy "Allow public access to ledger_records"
             ? `估算基準：$${costSummary.estimation.costTwd.toLocaleString()} / ${costSummary.estimation.totalPoints.toLocaleString()} 點`
             : '已改由 N卡倉庫即時統計';
 
-        document.getElementById('wh-unopened-cards').textContent = `${unopenedCards} 張 (${unopenedPts.toLocaleString()} 點)`;
-        document.getElementById('wh-opened-cards').textContent = `${openedCards} 張 (${openedPtsDisplay.toLocaleString()} 點)`;
-        document.getElementById('wh-active-remain-pts').textContent = `${activeRemainPts.toLocaleString()} 點`;
-        document.getElementById('wh-cost-breakdown').textContent =
-            breakdownParts.length > 0 ? breakdownParts.join(' ＋ ') : '目前無庫存批次';
 
         const netWorth = balanceA + balanceB + invValuation;
 
