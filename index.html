@@ -509,19 +509,39 @@
         let archivedPoints = 0;
         let manualOffset = 0;
 
-        // ==========================================
-        // 統一管理收款帳戶與銀行轉帳資訊對照表
-        // ==========================================
-        const RECEIVING_ACCOUNTS = [
-            '以晨-永豐',
-            '葉子-郵政',
-            '葉子-街口',
-        ];
+        let RECEIVING_ACCOUNTS = [];
+        let ACCOUNT_BANK_INFO = {};
+
+        function applyReceivingAccountsConfig(rawList) {
+            const list = Array.isArray(rawList) ? rawList : [];
+            const names = [];
+            const bankMap = {};
+
+            list.forEach(item => {
+                if (typeof item === 'string') {
+                    const n = item.trim();
+                    if (n && !names.includes(n)) names.push(n);
+                } else if (item && typeof item === 'object') {
+                    const n = String(item.name || '').trim();
+                    if (!n || names.includes(n)) return;
+                    names.push(n);
+                    if (item.bank || item.account || item.holder) {
+                        bankMap[n] = {
+                            bank: String(item.bank || ''),
+                            account: String(item.account || ''),
+                            name: String(item.holder || '')
+                        };
+                    }
+                }
+            });
+
+            RECEIVING_ACCOUNTS = names;
+            ACCOUNT_BANK_INFO = bankMap;
+        }
         // 統一管理你們的 NetEase Pay 出貨帳戶清單
         const NETEASE_ACCOUNTS = [
             'NetEase - easontsai0129',
         ];
-
         function initNeteaseSelect() {
             const sel = document.getElementById('active-netease-select');
             if (!sel) return;
@@ -552,17 +572,13 @@
             }
         }
 
-        // 對應上方清單的實際轉帳資訊（請依實際帳戶補齊）
-        const ACCOUNT_BANK_INFO = {
-            '以晨-永豐': { bank: '永豐商銀(807)', account: '0020501800432658', name: '蔡*晨' },
-            '葉子-郵政': { bank: '中華郵政 (700)', account: '00013131278154', name: '葉*妤' },
-            '葉子-街口': { bank: '街口支付 (396)', account: '911449648', name: '葉*魚' },
-        };
+
 
         function initAccountFilter() {
             const filterEl = document.getElementById('account-filter');
             if (!filterEl) return;
 
+            const prevValue = filterEl.value;
             while (filterEl.options.length > 2) {
                 filterEl.remove(2);
             }
@@ -572,9 +588,11 @@
                 opt.textContent = `🏦 ${acc}`;
                 filterEl.appendChild(opt);
             });
-        }
 
-        document.addEventListener('DOMContentLoaded', initAccountFilter);
+            if (prevValue && (prevValue === 'all' || prevValue === '__unassigned__' || RECEIVING_ACCOUNTS.includes(prevValue))) {
+                filterEl.value = prevValue;
+            }
+        }
 
         // 可自訂分潤比例設定 (百分比數值，例如 33 代表 33%)
         const DEFAULT_PROFIT_RATIOS = {
@@ -902,6 +920,8 @@
                         if (neteaseSel) {
                             neteaseSel.value = statsData.active_netease_account || NETEASE_ACCOUNTS[0];
                         }
+                        applyReceivingAccountsConfig(statsData.receiving_accounts);
+                        initAccountFilter();
                     }
                 } catch (err) {
                     console.error("無法讀取系統校正數據", err);
@@ -1747,8 +1767,11 @@
             }else {
                 const accKey = order.receiving_account || '';
                 const bankInfo = ACCOUNT_BANK_INFO[accKey];
-                if (!bankInfo) {
+                if (!accKey) {
                     return alert('請先在「收款帳戶」下拉選單指定這筆訂單的入帳帳戶，再按複製！');
+                }
+                if (!bankInfo || !bankInfo.bank || !bankInfo.account) {
+                    return alert(`帳戶「${accKey}」尚未在 Supabase system_stats.receiving_accounts 補齊銀行與帳號資訊！`);
                 }
 
                 paymentInfoBlock =
