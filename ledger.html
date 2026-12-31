@@ -78,7 +78,7 @@
         <div class="ml-auto flex flex-wrap items-center gap-2">
             <div class="flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700">
                 <span>📅 統計起算日：</span>
-                <input type="date" id="CutoffDateInput" value="2026-11-16" onchange="updateCutoffDate()" class="font-bold text-blue-700 outline-none bg-transparent cursor-pointer">
+                <input type="date" id="CutoffDateInput" value="2026-12-30" onchange="updateCutoffDate()" class="font-bold text-blue-700 outline-none bg-transparent cursor-pointer">
             </div>
 
             <button onclick="exportSettlementSnapshot()" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition" title="匯出當期結算快照表（含餘額、庫存與明細，供下期匯入）">
@@ -169,8 +169,9 @@
         </div>
     </div>
 
-    <!-- 1.2 各收款帳戶即時狀況（動態產生，對應 index.html 收款欄位） -->
+    <!-- 1.2 各收款帳戶即時狀況（動態產生，對應 Supabase system_stats.receiving_accounts） -->
     <div id="accounts-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6"></div>
+
     <!-- 1.5 記帳用：存貨成本 (B欄) vs 銷貨成本 (F欄) & 估算基準 -->
     <div class="apple-card p-5 mb-6 border-l-4 border-l-indigo-600">
         <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
@@ -206,6 +207,7 @@
             </div>
         </div>
     </div>
+
     <!-- 2. 老闆進貨 / 轉帳整合登記區 -->
     <div class="apple-card p-5 mb-6 border-l-4 border-l-[#28a745]">
         <div class="flex flex-wrap justify-between items-center mb-3 gap-2">
@@ -249,8 +251,6 @@
                     <option value="">-- 請選擇帳戶 --</option>
                 </select>
             </div>
-
-            <datalist id="account-options-list"></datalist>
 
             <div id="card-price-box" class="sm:col-span-2">
                 <label class="block text-xs font-bold text-purple-700 mb-1">序號成本 (元/張)</label>
@@ -315,7 +315,7 @@
             <div class="flex items-center gap-2">
                 <h3 class="text-sm font-extrabold text-gray-800">📋 各帳戶與進貨流水帳明細</h3>
                 <span id="auto-order-summary-pill" class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-bold">
-                    11/16起已完成訂單：0 筆
+                    訂單統計載入中...
                 </span>
             </div>
             <button onclick="fetchAllCloudData(true)" class="px-3 py-1 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-lg">
@@ -420,28 +420,28 @@
 </div>
 
 <!-- Modal 2: N卡序號倉庫 GAS 讀取與寫入說明 -->
-<div id="gas-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+<div id="gas-modal" onclick="if (event.target === this) closeGasModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl">
         <div class="flex justify-between items-center border-b pb-3 mb-4">
             <h3 class="text-base font-extrabold text-gray-900">🔗 N卡序號倉庫 (Google Apps Script) 完整整合說明</h3>
-            <button onclick="closeGasModal()" class="text-gray-400 hover:text-gray-700 font-bold">✕</button>
+            <button type="button" onclick="closeGasModal()" class="text-gray-400 hover:text-gray-700 font-bold">✕</button>
         </div>
         <div class="space-y-3 text-xs text-gray-600">
-            <p class="font-bold text-emerald-700">✅ 我已經幫您把原本的「FIFO 智能扣點、時光倒流退點、Gmail 自動抓序號、Discord 通知牧宣與葉子」加上「讀取倉庫未開卡/已開卡 I 欄剩餘點數」全部合成一份完整的 <code class="bg-gray-100 px-1 rounded">Code.gs</code> 檔案了！</p>
-            <p>您只需要到右側檔案列表切換到 <strong>「N卡序號倉庫完整整合後端腳本 (Code.gs)」</strong>，整份複製並覆蓋到您的 Google Apps Script 編輯器，然後點擊右上角 <strong>「部署 ➔ 管理部署作業 ➔ 編輯 (鉛筆圖示) ➔ 版本選『新版本』 ➔ 部署」</strong> 即可！（網址不會改變）</p>
+            <p class="font-bold text-emerald-700">✅ N卡序號倉庫已整合 <code class="bg-gray-100 px-1 rounded">cost_summary</code>（依起算日統計存貨／銷貨成本與最新估算基準）、<code class="bg-gray-100 px-1 rounded">stats</code>（讀取未開卡／已開自用卡與代抽轉出）及進貨寫入與通知功能。</p>
+            <p>若更改過 Google Apps Script 程式碼，請記得於 GAS 編輯器點擊右上角 <strong>「部署 ➔ 管理部署作業 ➔ 編輯 (鉛筆圖示) ➔ 版本選『建立新版本』 ➔ 部署」</strong>（網址不會改變）。</p>
             <div class="flex justify-end items-center pt-2">
-                <button onclick="closeGasModal()" class="px-4 py-2 bg-indigo-600 text-white font-bold rounded-lg">我知道了</button>
+                <button type="button" onclick="closeGasModal()" class="px-4 py-2 bg-indigo-600 text-white font-bold rounded-lg">我知道了</button>
             </div>
         </div>
     </div>
 </div>
 
 <!-- Modal 3: Supabase 建表 SQL -->
-<div id="sql-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+<div id="sql-modal" onclick="if (event.target === this) closeSqlModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-xl w-full p-6 shadow-2xl">
         <div class="flex justify-between items-center border-b pb-3 mb-4">
             <h3 class="text-base font-extrabold text-gray-900">🗄️ Supabase 建表 SQL 指令</h3>
-            <button onclick="closeSqlModal()" class="text-gray-400 hover:text-gray-700 font-bold">✕</button>
+            <button type="button" onclick="closeSqlModal()" class="text-gray-400 hover:text-gray-700 font-bold">✕</button>
         </div>
         <pre id="sql-code-block" class="bg-gray-900 text-emerald-400 p-4 rounded-xl text-xs font-mono overflow-x-auto leading-relaxed">create table if not exists public.ledger_records (
   id bigint generated by default as identity primary key,
@@ -463,62 +463,64 @@ create policy "Allow public access to ledger_records"
   using (true)
   with check (true);</pre>
         <div class="mt-4 flex justify-end gap-2">
-            <button onclick="copySqlCode()" class="px-4 py-2 bg-amber-600 text-white font-bold text-xs rounded-lg">📋 複製 SQL</button>
-            <button onclick="closeSqlModal()" class="px-4 py-2 bg-gray-100 text-gray-700 font-bold text-xs rounded-lg">關閉</button>
+            <button type="button" onclick="copySqlCode()" class="px-4 py-2 bg-amber-600 text-white font-bold text-xs rounded-lg">📋 複製 SQL</button>
+            <button type="button" onclick="closeSqlModal()" class="px-4 py-2 bg-gray-100 text-gray-700 font-bold text-xs rounded-lg">關閉</button>
         </div>
     </div>
 </div>
 
 <!-- Modal 4: 匯入結算快照並建立新週期基準 -->
-<div id="import-snapshot-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-        <div class="flex justify-between items-center border-b pb-3 mb-4">
+<div id="import-snapshot-modal" onclick="if (event.target === this) closeImportModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div class="flex justify-between items-center border-b px-6 py-4 shrink-0">
             <h3 class="text-base font-extrabold text-gray-900">📥 匯入結算快照 ➔ 設置新週期基準</h3>
-            <button onclick="closeImportModal()" class="text-gray-400 hover:text-gray-700 font-bold">✕</button>
+            <button type="button" onclick="closeImportModal()" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 font-bold text-lg">✕</button>
         </div>
-        <form onsubmit="confirmImportSnapshot(event)" class="space-y-3 text-xs">
-            <div class="p-3 bg-teal-50 border border-teal-200 rounded-xl text-teal-900 space-y-1">
-                <div class="font-extrabold">來源快照資訊：</div>
-                <div id="import-source-info">尚無檔案</div>
-            </div>
+        <form onsubmit="confirmImportSnapshot(event)" class="flex flex-col flex-1 min-h-0 text-xs">
+            <div class="overflow-y-auto px-6 py-4 space-y-3 flex-1 min-h-0">
+                <div class="p-3 bg-teal-50 border border-teal-200 rounded-xl text-teal-900 space-y-1">
+                    <div class="font-extrabold">來源快照資訊：</div>
+                    <div id="import-source-info">尚無檔案</div>
+                </div>
 
-            <div>
-                <label class="block font-bold text-gray-700 mb-1">📅 新週期統計起算日（例如每月 16 號）</label>
-                <input type="date" id="import-new-cutoff" required class="apple-input w-full font-bold text-blue-700">
-            </div>
+                <div>
+                    <label class="block font-bold text-gray-700 mb-1">📅 新週期統計起算日</label>
+                    <input type="date" id="import-new-cutoff" required class="apple-input w-full font-bold text-blue-700">
+                </div>
 
-            <div id="import-accounts-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+                <div id="import-accounts-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
 
-            <div class="p-3 bg-purple-50 border border-purple-200 rounded-xl space-y-2.5">
-                <div class="font-extrabold text-purple-900">📦 期初點卡與剩餘點數基準</div>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block text-[11px] font-bold text-indigo-800 mb-1">🗃️ 未開卡張數</label>
-                        <input type="number" id="import-unopened-cards" required min="0" class="apple-input w-full font-extrabold text-indigo-700">
+                <div class="p-3 bg-purple-50 border border-purple-200 rounded-xl space-y-2.5">
+                    <div class="font-extrabold text-purple-900">📦 期初點卡與剩餘點數基準</div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-indigo-800 mb-1">🗃️ 未開卡張數</label>
+                            <input type="number" id="import-unopened-cards" required min="0" class="apple-input w-full font-extrabold text-indigo-700">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-indigo-800 mb-1">💵 未開卡單張成本</label>
+                            <input type="number" id="import-unopened-price" required min="0" class="apple-input w-full font-extrabold text-indigo-700">
+                        </div>
                     </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-indigo-800 mb-1">💵 未開卡單張成本</label>
-                        <input type="number" id="import-unopened-price" required min="1" class="apple-input w-full font-extrabold text-indigo-700">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-bold text-emerald-800 mb-1">✨ 已開卡剩餘點數</label>
+                            <input type="number" id="import-active-pts" required class="apple-input w-full font-extrabold text-emerald-700">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-bold text-emerald-800 mb-1">💵 該批卡原單張成本</label>
+                            <input type="number" id="import-active-price" required min="0" class="apple-input w-full font-extrabold text-emerald-700">
+                        </div>
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-2.5">
-                    <div>
-                        <label class="block text-[11px] font-bold text-emerald-800 mb-1">✨ 已開卡剩餘點數</label>
-                        <input type="number" id="import-active-pts" required class="apple-input w-full font-extrabold text-emerald-700">
-                    </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-emerald-800 mb-1">💵 該批卡原單張成本</label>
-                        <input type="number" id="import-active-price" required min="1" class="apple-input w-full font-extrabold text-emerald-700">
-                    </div>
+
+                <div class="text-[11px] text-gray-500 leading-relaxed">
+                    按下確認後，系統會將「統計起算日」切換為上方日期，並自動寫入期初「盤點校正」紀錄，讓新週期各帳戶餘額與參考點數無縫接軌。
                 </div>
             </div>
 
-            <div class="text-[11px] text-gray-500 leading-relaxed">
-                按下確認後，系統會將「統計起算日」切換為上方日期，並自動寫入一筆期初「盤點校正」紀錄，讓新週期的餘額與 FIFO 庫存無縫接軌。
-            </div>
-
-            <div class="flex justify-end gap-2 pt-2">
-                <button type="button" onclick="closeImportModal()" class="px-4 py-2 bg-gray-100 rounded-lg font-bold text-gray-600">取消</button>
+            <div class="border-t bg-gray-50 px-6 py-3 flex justify-end gap-2 shrink-0">
+                <button type="button" onclick="closeImportModal()" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg font-bold text-gray-700">取消</button>
                 <button type="submit" class="px-5 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg font-bold">✅ 套用並開啟新週期</button>
             </div>
         </form>
@@ -537,10 +539,10 @@ create policy "Allow public access to ledger_records"
 
     const WAREHOUSE_GAS_URL = 'https://script.google.com/macros/s/AKfycbzpo2NDhA91p09X_oRQeYJHzC6oZde--QIirxEXVmNC69uBfrr1WE8B0Y0iUhq3KHUt/exec';
 
-    const POINTS_PER_CARD = 10200;
-    const COST_PER_POINT = 2080 / 10200;
+    const DEFAULT_CUTOFF_DATE = '2026-12-30';
+    const POINTS_PER_CARD = 10200; // 僅在試算表尚未連線時的最後保底值
 
-    // 由 orders 與 ledger_records 自動收集，不再寫死帳戶名稱
+    // 從 Supabase system_stats.receiving_accounts 動態載入，不寫死帳戶名稱
     let RECEIVING_ACCOUNTS = [];
     const UNASSIGNED_ACCOUNT = '未指定帳戶';
 
@@ -556,6 +558,7 @@ create policy "Allow public access to ledger_records"
     }[c]));
 
     const expandedAccDetails = new Set();
+    const expandedTxGroups = new Set();
 
     function resolveAccountName(rawAccount, legacyFallback = 'A') {
         const s = String(rawAccount || '').trim();
@@ -579,7 +582,12 @@ create policy "Allow public access to ledger_records"
                 return false;
             }
 
-            const rawList = Array.isArray(data?.receiving_accounts) ? data.receiving_accounts : [];
+            let rawList = data?.receiving_accounts;
+            if (typeof rawList === 'string') {
+                try { rawList = JSON.parse(rawList); } catch (e) { rawList = []; }
+            }
+            if (!Array.isArray(rawList)) rawList = [];
+
             const names = [];
             rawList.forEach(item => {
                 const n = typeof item === 'string'
@@ -603,11 +611,15 @@ create policy "Allow public access to ledger_records"
         const toSel = document.getElementById('tx-target-account');
 
         [fromSel, toSel].forEach((sel, idx) => {
-            if (!sel || sel.dataset.sig === sig) return; // 清單沒變就不重畫，避免 15 秒重整洗掉選項
+            if (!sel || sel.tagName !== 'SELECT') return;
+            if (sel.dataset.sig === sig && sel.options.length > 1) return;
 
             const prevVal = sel.value;
-            sel.innerHTML = `<option value="">-- 請選擇帳戶 --</option>` +
-                RECEIVING_ACCOUNTS.map(acc => `<option value="${esc(acc)}">${esc(acc)}</option>`).join('');
+            sel.innerHTML = '';
+            sel.appendChild(new Option('-- 請選擇帳戶 --', ''));
+            RECEIVING_ACCOUNTS.forEach(acc => {
+                sel.appendChild(new Option(acc, acc));
+            });
             sel.dataset.sig = sig;
 
             if (prevVal && RECEIVING_ACCOUNTS.includes(prevVal)) {
@@ -620,24 +632,16 @@ create policy "Allow public access to ledger_records"
         });
     }
 
-    function initAccountDropdowns() {
-        const dl = document.getElementById('account-options-list');
-        if (!dl) return;
-        dl.innerHTML = RECEIVING_ACCOUNTS.map(acc => `<option value="${esc(acc)}"></option>`).join('');
-    }
-
-    let cutoffDate = localStorage.getItem('studio_cutoff_date') || '2026-11-16';
+    let cutoffDate = localStorage.getItem('studio_cutoff_date') || DEFAULT_CUTOFF_DATE;
     let includeAutoOrderRevenue = localStorage.getItem('include_auto_order_rev') !== 'false';
 
     let cloudLedgerRecords = [];
     let completedOrdersStats = { count: 0, totalRevenue: 0, totalConsumedPoints: 0, totalOrderCost: 0, deliveredCount: 0 };
 
-    let pendingDeductCount = 0;
     let ordersStatsLoaded = false;
     let ledgerRecordsLoaded = false;
     let ledgerFromCloud = false;
     let orderDetailList = [];
-    let orderDetailsOpen = false;
     let isHoveringDetailScroll = false;
     let warehouseStats = {
         connected: false,
@@ -656,6 +660,17 @@ create policy "Allow public access to ledger_records"
         estimation: null,
         accounting: null
     };
+    let currentCalculated = {
+        totalCash: 0,
+        accountNames: [],
+        accounts: {},
+        unopenedCards: 0,
+        unopenedUnitCost: 0,
+        activeRemainPts: 0,
+        activeUnitCost: 0,
+        remainPts: 0,
+        invVal: 0
+    };
 
     /**
      * 估算用公式：(訂單花費點數 / H欄總點數) * 最新已出貨C欄台幣成本X
@@ -667,7 +682,7 @@ create policy "Allow public access to ledger_records"
     }
 
     async function fetchCostSummary(showNotification = false) {
-        const since = cutoffDate || '2026-11-16';
+        const since = cutoffDate || DEFAULT_CUTOFF_DATE;
         const sinceLabel = document.getElementById('cost-since-label');
         if (sinceLabel) sinceLabel.textContent = `📅 同步起算日：${since} 起`;
 
@@ -707,7 +722,7 @@ create policy "Allow public access to ledger_records"
     function renderCostSummaryPanel() {
         const est = costSummary.estimation;
         const acc = costSummary.accounting;
-        const since = costSummary.since || cutoffDate || '2026-11-16';
+        const since = costSummary.since || cutoffDate || DEFAULT_CUTOFF_DATE;
 
         const sinceLabel = document.getElementById('cost-since-label');
         if (sinceLabel) sinceLabel.textContent = `📅 同步起算日：${since} 起`;
@@ -728,16 +743,6 @@ create policy "Allow public access to ledger_records"
         document.getElementById('acc-current-stock').textContent = '$' + (acc.currentStockValue || 0).toLocaleString();
         document.getElementById('acc-current-stock-count').textContent = `${acc.currentStockCount || 0} 張`;
     }
-    let currentCalculated = {
-        totalCash: 0,
-        accounts: {},
-        unopenedCards: 0,
-        unopenedUnitCost: 0,
-        activeRemainPts: 0,
-        activeUnitCost: 0,
-        remainPts: 0,
-        invVal: 0
-    };
 
     window.onload = function() {
         document.getElementById('CutoffDateInput').value = cutoffDate;
@@ -759,7 +764,7 @@ create policy "Allow public access to ledger_records"
     };
 
     function updateCutoffDate() {
-        cutoffDate = document.getElementById('CutoffDateInput').value || '2026-11-16';
+        cutoffDate = document.getElementById('CutoffDateInput').value || DEFAULT_CUTOFF_DATE;
         localStorage.setItem('studio_cutoff_date', cutoffDate);
         fetchAllCloudData(true);
         fetchWarehouseStats(false);
@@ -780,6 +785,7 @@ create policy "Allow public access to ledger_records"
         const priceBox = document.getElementById('card-price-box');
         const qtyBox = document.getElementById('card-qty-box');
         const ptsBox = document.getElementById('card-pts-box');
+        const ptsEl = document.getElementById('buy-card-pts');
         const syncLabel = document.getElementById('sync-sheet-label');
         const btnSubmit = document.getElementById('btn-submit-tx');
         const qtyLabel = document.getElementById('qty-label');
@@ -794,8 +800,13 @@ create policy "Allow public access to ledger_records"
             ptsBox.classList.remove('hidden');
             syncLabel.classList.remove('hidden');
             qtyLabel.textContent = '購買張數';
-            ptsLabel.textContent = '每張點數 (預設 10200)';
+            ptsLabel.textContent = '每張點數 (自動帶入)';
             btnSubmit.textContent = '🚀 確認進貨 (扣選定帳戶 + 寫入N卡倉庫)';
+            if (ptsEl && ptsEl.dataset.fromGift === '1') {
+                ptsEl.value = '';
+                delete ptsEl.dataset.fromGift;
+            }
+            syncBuyFormDefaultsFromSheet();
             recalcCardPurchase();
         } else if (type === 'transfer') {
             accBox.classList.remove('hidden');
@@ -829,40 +840,26 @@ create policy "Allow public access to ledger_records"
             if (type === 'stock_out') {
                 priceBox.classList.remove('hidden');
                 qtyLabel.textContent = '轉出張數';
-                ptsLabel.textContent = '每張點數 (預設 10200)';
+                ptsLabel.textContent = '每張點數 (自動帶入)';
                 btnSubmit.textContent = '📦 確認庫存轉出 (不影響帳戶餘額)';
+                if (ptsEl && ptsEl.dataset.fromGift === '1') {
+                    ptsEl.value = '';
+                    delete ptsEl.dataset.fromGift;
+                }
+                syncBuyFormDefaultsFromSheet();
             } else {
                 priceBox.classList.add('hidden');
                 qtyLabel.textContent = '贈送份數 (1份=60回聲)';
                 ptsLabel.textContent = '每份扣池點數 (60回聲=120點)';
                 document.getElementById('buy-card-qty').value = 1;
-                document.getElementById('buy-card-pts').value = 120;
+                if (ptsEl) {
+                    ptsEl.value = 120;
+                    ptsEl.dataset.fromGift = '1';
+                }
                 btnSubmit.textContent = '🎁 確認老闆贈送 (只扣庫存價值)';
             }
             recalcCardPurchase();
         }
-    }
-
-    function recalcCardPurchase() {
-        const price = parseInt(document.getElementById('buy-card-price').value) || 2080;
-        const qty = parseInt(document.getElementById('buy-card-qty').value) || 0;
-        const ptsPerCard = parseInt(document.getElementById('buy-card-pts').value) || POINTS_PER_CARD;
-        const txType = document.getElementById('tx-type').value;
-        if (txType === 'boss_gift') {
-            const estVal = Math.round(qty * ptsPerCard / POINTS_PER_CARD * 2085);
-            document.getElementById('tx-amount').value = estVal;
-            document.getElementById('tx-note').value = `老闆贈送 ${qty} 份 (每份 ${ptsPerCard.toLocaleString()} 點，共 ${(qty * ptsPerCard).toLocaleString()} 點) — 只扣庫存價值，不掛訂單、不影響A/B帳`;
-            return;
-        }
-        document.getElementById('tx-amount').value = price * qty;
-        const isStockOut = txType === 'stock_out';
-        document.getElementById('tx-note').value = isStockOut
-            ? `代抽/下游轉出 ${qty} 張 N卡 ($${price}/張・每張 ${ptsPerCard.toLocaleString()} 點)`
-            : `老闆進貨 ${qty} 張 N卡 ($${price}/張・每張 ${ptsPerCard.toLocaleString()} 點，共 ${(qty * ptsPerCard).toLocaleString()} 點)`;
-    }
-
-    function getBuyCardPtsPerCard() {
-        return parseInt(document.getElementById('buy-card-pts').value) || POINTS_PER_CARD;
     }
 
     async function fetchWarehouseStats(showNotification) {
@@ -888,6 +885,7 @@ create policy "Allow public access to ledger_records"
                 return;
             }
         } catch (err) {
+            console.warn('讀取倉庫統計失敗:', err);
         }
         if (showNotification) {
             openGasModal();
@@ -897,91 +895,91 @@ create policy "Allow public access to ledger_records"
     async function fetchAllCloudData(forceRender = true) {
         try {
             await fetchReceivingAccountsConfig();
+
+            const PAGE_SIZE = 1000;
             let ordersData = [], ordersErr = null;
-            const ORDER_PAGE = 1000;
-            for (let from = 0; ; from += ORDER_PAGE) {
+            for (let from = 0; ; from += PAGE_SIZE) {
                 const { data: pageData, error: pageErr } = await supabaseClient
                     .from('orders')
                     .select('id, status, final_amount, item_name, extra_gifts, completed_at, created_at, order_no, nickname, receiving_account')
                     .in('status', ['delivered', 'completed'])
                     .order('created_at', { ascending: false })
-                    .range(from, from + ORDER_PAGE - 1);
-                if (pageErr) { ordersErr = pageErr; break; }
+                    .range(from, from + PAGE_SIZE - 1);
+                if (pageErr) {
+                    console.error('❌ orders 查詢失敗:', pageErr.message, pageErr);
+                    ordersErr = pageErr;
+                    break;
+                }
                 if (pageData) ordersData = ordersData.concat(pageData);
-                if (!pageData || pageData.length < ORDER_PAGE) break;
+                if (!pageData || pageData.length < PAGE_SIZE) break;
             }
 
-            try {
-                const { data: dBData, error: dBError } = await supabaseClient
-                    .from('orders').select('id').eq('paid_to_b', true);
-                if (!dBError && dBData) directBOrderIds = new Set(dBData.map(r => r.id));
-            } catch (dBErr) { console.warn('paid_to_b 查詢失敗（欄位可能未建立）', dBErr); }
-
-            if (!ordersErr && ordersData) {
-                let cCount = 0, cRev = 0, cPts = 0, cCost = 0, dCount = 0;
-                let cRevB = 0, cBCount = 0;
-                const fallbackOrderPts = [];
+            if (ordersData.length > 0 || !ordersErr) {
+                let cCount = 0, cRev = 0, cPts = 0, dCount = 0;
                 orderDetailList = [];
                 ordersData.forEach(order => {
                     const dateStr = order.completed_at || order.created_at;
-                    let includeOrder = true;
-                    if (dateStr && cutoffDate) {
-                        const twDate = new Date(dateStr).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
-                        if (twDate < cutoffDate) includeOrder = false;
+                    const twDate = dateStr ? new Date(dateStr).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }) : '';
+                    if (twDate && cutoffDate && twDate < cutoffDate) return;
+
+                    const orderPts = calculateOrderPoints(order.item_name, order.extra_gifts);
+                    const amt = parseInt(order.final_amount) || 0;
+                    const acc = String(order.receiving_account || '').trim() || UNASSIGNED_ACCOUNT;
+                    cPts += orderPts;
+
+                    if (order.status === 'completed') {
+                        cCount++;
+                        cRev += amt;
+                    } else {
+                        dCount++;
                     }
-                    if (includeOrder) {
-                        const orderPts = calculateOrderPoints(order.item_name, order.extra_gifts);
-                        cPts += orderPts;
-                        const dbCost = parseInt(order.cost) || 0;
-                        if (dbCost > 0) cCost += dbCost;
-                        else fallbackOrderPts.push(orderPts);
-                        const isDirectB = directBOrderIds.has(order.id);
-                        if (order.status === 'completed') {
-                            cCount++;
-                            if (isDirectB) { cRevB += (parseInt(order.final_amount) || 0); cBCount++; }
-                            else cRev += (parseInt(order.final_amount) || 0);
-                        } else {
-                            dCount++;
-                        }
-                        orderDetailList.push({
-                            orderNo: order.order_no || ('#' + order.id),
-                            nickname: order.nickname || '-',
-                            itemName: order.item_name || '-',
-                            pts: orderPts,
-                            amount: parseInt(order.final_amount) || 0,
-                            completed: order.status === 'completed',
-                            directB: isDirectB,
-                            date: new Date(dateStr).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })
-                        });
-                    }
+                    orderDetailList.push({
+                        orderNo: order.order_no || ('#' + order.id),
+                        nickname: order.nickname || '-',
+                        itemName: order.item_name || '-',
+                        receivingAccount: acc,
+                        pts: orderPts,
+                        amount: amt,
+                        completed: order.status === 'completed',
+                        date: twDate || '-'
+                    });
                 });
                 completedOrdersStats = {
-                    count: cCount, totalRevenue: cRev, totalConsumedPoints: cPts,
-                    totalOrderCost: cCost, deliveredCount: dCount,
-                    totalRevenueB: cRevB, directBCount: cBCount,
-                    dbCostSum: cCost,
-                    fallbackPts: [...fallbackOrderPts].reverse()
+                    count: cCount,
+                    totalRevenue: cRev,
+                    totalConsumedPoints: cPts,
+                    totalOrderCost: 0,
+                    deliveredCount: dCount
                 };
                 ordersStatsLoaded = true;
             }
 
-            
+            // 分頁撈取 ledger_records，避免超過 1,000 筆被截斷
+            let ledgerData = [], ledgerErr = null;
+            for (let from = 0; ; from += PAGE_SIZE) {
+                const { data: pageData, error: pageErr } = await supabaseClient
+                    .from('ledger_records')
+                    .select('*')
+                    .gte('tx_date', cutoffDate)
+                    .order('tx_date', { ascending: false })
+                    .order('id', { ascending: false })
+                    .range(from, from + PAGE_SIZE - 1);
+                if (pageErr) {
+                    ledgerErr = pageErr;
+                    break;
+                }
+                if (pageData) ledgerData = ledgerData.concat(pageData);
+                if (!pageData || pageData.length < PAGE_SIZE) break;
+            }
 
-            const { data: ledgerData, error: ledgerErr } = await supabaseClient
-                .from('ledger_records')
-                .select('*')
-                .gte('tx_date', cutoffDate)
-                .order('tx_date', { ascending: false })
-                .order('id', { ascending: false });
-
-            if (ledgerErr) {
+            if (ledgerErr && ledgerData.length === 0) {
                 document.getElementById('db-warning-banner').classList.remove('hidden');
                 const localBackup = JSON.parse(localStorage.getItem('studio_ledger_fallback') || '[]');
                 cloudLedgerRecords = localBackup.filter(r => r.tx_date >= cutoffDate);
                 ledgerFromCloud = false;
             } else {
                 document.getElementById('db-warning-banner').classList.add('hidden');
-                cloudLedgerRecords = ledgerData || [];
+                cloudLedgerRecords = ledgerData;
                 ledgerFromCloud = true;
             }
 
@@ -1023,7 +1021,7 @@ create policy "Allow public access to ledger_records"
                 const key = `${c.usage}|${price}`;
                 if (!groupMap[key]) groupMap[key] = { usage: c.usage, price: price, cards: [], pts: 0 };
                 groupMap[key].cards.push(c.cardId);
-                groupMap[key].pts += (parseInt(c.pts) || POINTS_PER_CARD);
+                groupMap[key].pts += (parseInt(c.pts) || getCardDefaults().avgPtsPerCard || POINTS_PER_CARD);
             });
             const rows = Object.values(groupMap).map(g => ({
                 tx_date: today,
@@ -1119,11 +1117,9 @@ create policy "Allow public access to ledger_records"
         let totalAddedPoints = 0, totalBoughtCards = 0;
         let manualUnopenedAdjust = 0, totalStockOutPts = 0, totalBossGiftPts = 0;
         let manualPtsAdjust = 0;
-        let latestUnopenedUnitCost = 2085, latestActiveUnitCost = 2080;
 
         const sortedRecords = [...cloudLedgerRecords].reverse();
         sortedRecords.forEach(r => {
-            let manualPtsAdjust = 0;
             const amt = parseInt(r.amount) || 0;
             const pts = parseInt(r.points_added) || 0;
             const cards = parseInt(r.card_qty) || 0;
@@ -1146,11 +1142,12 @@ create policy "Allow public access to ledger_records"
                 ensureAcc(resolveAccountName(r.account, 'B')).buyCards += amt;
                 totalAddedPoints += pts;
                 totalBoughtCards += cards;
-                if (cards > 0 && amt > 0) latestUnopenedUnitCost = Math.round(amt / cards);
             } else if (r.tx_type === 'withdraw' || r.tx_type === 'withdraw_a' || r.tx_type === 'withdraw_b') {
                 const fallback = r.tx_type === 'withdraw_b' ? 'B' : 'A';
-                ensureAcc(resolveAccountName(r.account, fallback)).withdraw += amt;
                 totalAddedPoints += pts;
+                if (String(r.account || '').trim() !== '庫存') {
+                    ensureAcc(resolveAccountName(r.account, fallback)).withdraw += amt;
+                }
                 if (r.operator === '盤點校正') {
                     manualPtsAdjust += pts;
                     if (r.note && r.note.includes('未開卡')) {
@@ -1187,15 +1184,16 @@ create policy "Allow public access to ledger_records"
         const consumedPts = completedOrdersStats.totalConsumedPoints;
         document.getElementById('wh-consumed-pts').textContent = `-${consumedPts.toLocaleString()} 點`;
 
+        const d = getCardDefaults();
+        const ptsUnit = d.avgPtsPerCard || POINTS_PER_CARD;
+
         let unopenedCards = totalBoughtCards + manualUnopenedAdjust;
         let openedCards = 0, openedPtsDisplay = 0;
         if (warehouseStats.connected) {
             unopenedCards = warehouseStats.unopenedSelfCards + manualUnopenedAdjust;
             openedCards = warehouseStats.openedSelfCards;
-            openedPtsDisplay = warehouseStats.openedPtsTotal > 0 ? warehouseStats.openedPtsTotal : (openedCards * POINTS_PER_CARD);
+            openedPtsDisplay = warehouseStats.openedPtsTotal > 0 ? warehouseStats.openedPtsTotal : (openedCards * ptsUnit);
         }
-        const d = getCardDefaults();
-        const ptsUnit = d.avgPtsPerCard || POINTS_PER_CARD;
         const unopenedPts = (warehouseStats.connected && warehouseStats.unopenedPtsTotal > 0 && manualUnopenedAdjust === 0)
             ? warehouseStats.unopenedPtsTotal
             : (unopenedCards * ptsUnit);
@@ -1219,11 +1217,12 @@ create policy "Allow public access to ledger_records"
         const netWorth = totalCash + invValuation;
         currentCalculated = {
             totalCash,
+            accountNames,
             accounts: accountMap,
             unopenedCards,
-            unopenedUnitCost: latestUnopenedUnitCost,
+            unopenedUnitCost: d.avgUnitCost || 0,
             activeRemainPts,
-            activeUnitCost: latestActiveUnitCost,
+            activeUnitCost: d.avgUnitCost || 0,
             remainPts: totalRemainPoints,
             invVal: invValuation
         };
@@ -1289,25 +1288,22 @@ create policy "Allow public access to ledger_records"
         }).join('');
     }
 
-    function toggleOrderDetails() {
-        orderDetailsOpen = !orderDetailsOpen;
-        renderTable();
-    }
-
-    const expandedTxGroups = new Set();
     function toggleTxGroup(key) {
         if (expandedTxGroups.has(key)) expandedTxGroups.delete(key);
         else expandedTxGroups.add(key);
-        renderTable();
+        renderTable(currentCalculated.accountNames, currentCalculated.accounts);
     }
 
     function toggleAccDetails(accName) {
         if (expandedAccDetails.has(accName)) expandedAccDetails.delete(accName);
         else expandedAccDetails.add(accName);
-        renderTable(Object.keys(currentCalculated.accounts || {}), currentCalculated.accounts || {});
+        renderTable(currentCalculated.accountNames, currentCalculated.accounts);
     }
 
-    function renderTable(accountNames = Object.keys(currentCalculated.accounts || {}), accountMap = currentCalculated.accounts || {}) {
+    function renderTable(
+        accountNames = (currentCalculated.accountNames && currentCalculated.accountNames.length > 0 ? currentCalculated.accountNames : Object.keys(currentCalculated.accounts || {})),
+        accountMap = currentCalculated.accounts || {}
+    ) {
         const prevWinScrollY = window.scrollY;
         const prevAccScrolls = {};
         document.querySelectorAll('[data-acc-scroll]').forEach(el => {
@@ -1351,9 +1347,10 @@ create policy "Allow public access to ledger_records"
                         const estProfitHtml = estProfit !== null
                             ? `<span class="${estProfit >= 0 ? 'text-emerald-700 font-bold' : 'text-rose-600 font-bold'}">$${estProfit.toLocaleString()}</span>`
                             : '-';
+                        const dateLabel = (o.date && o.date !== '-') ? o.date.slice(5) : '-';
                         return `
                         <tr class="border-t border-emerald-100">
-                            <td class="py-1.5 px-2 text-xs text-gray-500">${o.date.slice(5)}</td>
+                            <td class="py-1.5 px-2 text-xs text-gray-500">${esc(dateLabel)}</td>
                             <td class="py-1.5 px-2 text-xs text-gray-700 font-mono">${esc(o.orderNo)}</td>
                             <td class="py-1.5 px-2 text-xs text-gray-700">${esc(o.nickname)}</td>
                             <td class="py-1.5 px-2 text-xs text-gray-700">${esc(o.itemName)}</td>
@@ -1417,6 +1414,9 @@ create policy "Allow public access to ledger_records"
                 return { accText: `${esc(resolveAccountName(rawAcc, 'B'))} 扣款`, amtFormatted: `-$${amt.toLocaleString()}`, amtColor: 'text-rose-600' };
             }
             if (tx_type === 'withdraw' || tx_type === 'withdraw_a' || tx_type === 'withdraw_b') {
+                if (String(rawAcc || '').trim() === '庫存') {
+                    return { accText: '參考點數偏移 (非現金)', amtFormatted: `$${amt.toLocaleString()}`, amtColor: 'text-gray-500' };
+                }
                 const fallback = tx_type === 'withdraw_b' ? 'B' : 'A';
                 return { accText: `${esc(resolveAccountName(rawAcc, fallback))} 扣款`, amtFormatted: `-$${amt.toLocaleString()}`, amtColor: 'text-rose-600' };
             }
@@ -1441,7 +1441,7 @@ create policy "Allow public access to ledger_records"
             const cleanNote = esc((r.note || '').replace(/\s*\[(VAL|BATCH|CONSUMED|CARD):[^\]]+\]/g, ''));
 
             tr.innerHTML = `
-                <td class="py-2.5 px-3 text-xs text-gray-600 font-mono">${r.tx_date}</td>
+                <td class="py-2.5 px-3 text-xs text-gray-600 font-mono">${esc(r.tx_date)}</td>
                 <td class="py-2.5 px-3">${typeBadge[r.tx_type] || esc(r.tx_type)}</td>
                 <td class="py-2.5 px-3 text-xs font-bold text-gray-700">${view.accText}</td>
                 <td class="py-2.5 px-3 text-xs">${ptsHtml}</td>
@@ -1449,7 +1449,7 @@ create policy "Allow public access to ledger_records"
                 <td class="py-2.5 px-3 text-xs text-gray-600">${cleanNote}</td>
                 <td class="py-2.5 px-3 text-right font-extrabold ${view.amtColor}">${view.amtFormatted}</td>
                 <td class="py-2.5 px-3 text-center">
-                    <button onclick="deleteRecord(${r.id})" class="text-gray-400 hover:text-rose-600 text-xs font-bold px-2 py-1 rounded">✕</button>
+                    <button type="button" onclick="deleteRecord(${r.id})" class="text-gray-400 hover:text-rose-600 text-xs font-bold px-2 py-1 rounded">✕</button>
                 </td>
             `;
             return tr;
@@ -1480,7 +1480,7 @@ create policy "Allow public access to ledger_records"
             gtr.className = 'bg-gray-50/70 cursor-pointer hover:bg-gray-100';
             gtr.onclick = () => toggleTxGroup(g.key);
             gtr.innerHTML = `
-                <td class="py-2.5 px-3 text-xs text-gray-600 font-mono">${first.tx_date}</td>
+                <td class="py-2.5 px-3 text-xs text-gray-600 font-mono">${esc(first.tx_date)}</td>
                 <td class="py-2.5 px-3">${typeBadge[first.tx_type] || esc(first.tx_type)}</td>
                 <td class="py-2.5 px-3 text-xs font-bold text-gray-700">${view.accText}</td>
                 <td class="py-2.5 px-3 text-xs">${ptsHtml}</td>
@@ -1493,6 +1493,10 @@ create policy "Allow public access to ledger_records"
             if (isOpen) g.records.forEach(r => tbody.appendChild(makeTxRow(r)));
         });
 
+        if (tbody.children.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-gray-400">此起算日區間尚無訂單或金流紀錄</td></tr>';
+        }
+
         document.querySelectorAll('[data-acc-scroll]').forEach(el => {
             const k = el.dataset.accScroll;
             if (prevAccScrolls[k] > 0) el.scrollTop = prevAccScrolls[k];
@@ -1500,26 +1504,26 @@ create policy "Allow public access to ledger_records"
         if (window.scrollY !== prevWinScrollY) window.scrollTo(0, prevWinScrollY);
     }
 
-    // 📤 匯出結算快照表（含當期餘額、庫存批次、訂單統計與金流明細）
+    // 📤 匯出結算快照表
     function exportSettlementSnapshot() {
         if (!ordersStatsLoaded || !ledgerRecordsLoaded) {
             showToast('⚠️ 資料尚在同步中，請稍候 1～2 秒再匯出快照！');
             return;
         }
         const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+        const d = getCardDefaults();
         const snapshot = {
-            version: 1,
+            version: 2,
             exported_at: new Date().toISOString(),
             period_start: cutoffDate,
             period_end: today,
-            // exportSettlementSnapshot() 裡的 balances 換成：
             balances: {
                 totalCash: currentCalculated.totalCash,
                 accounts: currentCalculated.accounts,
                 unopenedCards: currentCalculated.unopenedCards,
-                unopenedUnitCost: currentCalculated.unopenedUnitCost || 2085,
+                unopenedUnitCost: d.avgUnitCost || 0,
                 activeRemainPts: currentCalculated.activeRemainPts,
-                activeUnitCost: currentCalculated.activeUnitCost || 2080,
+                activeUnitCost: d.avgUnitCost || 0,
                 totalRemainPts: currentCalculated.remainPts,
                 inventoryValuation: currentCalculated.invVal,
                 netWorth: currentCalculated.totalCash + currentCalculated.invVal
@@ -1527,8 +1531,7 @@ create policy "Allow public access to ledger_records"
             period_summary: {
                 completedCount: completedOrdersStats.count,
                 deliveredCount: completedOrdersStats.deliveredCount || 0,
-                completedRevenueA: completedOrdersStats.totalRevenue,
-                directRevenueB: completedOrdersStats.totalRevenueB || 0,
+                completedRevenue: completedOrdersStats.totalRevenue,
                 consumedPoints: completedOrdersStats.totalConsumedPoints,
                 orderCost: completedOrdersStats.totalOrderCost
             },
@@ -1545,13 +1548,15 @@ create policy "Allow public access to ledger_records"
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
-        showToast(`✅ 已匯出結算快照（帳戶A $${snapshot.balances.accA.toLocaleString()} / 帳戶B $${snapshot.balances.accB.toLocaleString()} / 庫存 $${snapshot.balances.inventoryValuation.toLocaleString()}）`);
+        showToast(`✅ 已匯出結算快照（現金合計 $${snapshot.balances.totalCash.toLocaleString()} / 庫存 $${snapshot.balances.inventoryValuation.toLocaleString()}）`);
     }
 
-    // 📥 觸發選擇結算快照檔案
+    // 📥 匯入結算快照檔案
     let pendingImportedSnapshot = null;
+
     function triggerImportSnapshot() {
         const input = document.getElementById('snapshot-file-input');
+        if (!input) return;
         input.value = '';
         input.click();
     }
@@ -1560,29 +1565,53 @@ create policy "Allow public access to ledger_records"
         const file = e.target.files?.[0];
         if (!file) return;
         const reader = new FileReader();
-        const accContainer = document.getElementById('import-accounts-container');
-        const snapAccounts = (b.accounts && typeof b.accounts === 'object') ? b.accounts : {};
-        const names = Array.from(new Set([...RECEIVING_ACCOUNTS, ...Object.keys(snapAccounts)]));
-        accContainer.innerHTML = names.map(name => {
-            const val = snapAccounts[name]?.balance ?? 0;
-            return `
-                <div>
-                    <label class="block font-bold text-emerald-800 mb-1">🏦 ${esc(name)} 期初餘額</label>
-                    <input type="number" data-import-acc="${esc(name)}" value="${val}" required class="import-acc-input apple-input w-full font-extrabold text-emerald-700">
-                </div>
-            `;
-        }).join('');
-        // 若匯入的是舊 v1 快照（只有 accA / accB），提醒人工分配
-        if (!b.accounts && (b.accA !== undefined || b.accB !== undefined)) {
-            document.getElementById('import-source-info').innerHTML +=
-                `<br><span class="text-amber-700 font-bold">⚠️ 此為舊版快照（原 A: $${(b.accA || 0).toLocaleString()} / 原 B: $${(b.accB || 0).toLocaleString()}），請於下方手動填入各真實帳戶期初餘額。</span>`;
-        }
-        reader.readAsText(file, 'utf-8');
-    }
+        reader.onload = function(evt) {
+            try {
+                const parsed = JSON.parse(evt.target.result);
+                if (!parsed || !parsed.balances) {
+                    showToast('❌ 檔案格式不符，請選擇由本系統匯出的結算快照檔！');
+                    return;
+                }
+                pendingImportedSnapshot = parsed;
+                const b = parsed.balances;
+                const d = getCardDefaults();
+                const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
 
-    function closeImportModal() {
-        document.getElementById('import-snapshot-modal').classList.add('hidden');
-        pendingImportedSnapshot = null;
+                document.getElementById('import-source-info').innerHTML =
+                    `結算區間：<strong>${esc(parsed.period_start || '-')} ～ ${esc(parsed.period_end || '-')}</strong><br>` +
+                    `快照總資產：<strong>$${(b.netWorth || 0).toLocaleString()}</strong>（總庫存 ${(b.totalRemainPts || 0).toLocaleString()} 點）`;
+
+                const accContainer = document.getElementById('import-accounts-container');
+                const snapAccounts = (b.accounts && typeof b.accounts === 'object') ? b.accounts : {};
+                const names = Array.from(new Set([...RECEIVING_ACCOUNTS, ...Object.keys(snapAccounts)]));
+                accContainer.innerHTML = names.map(name => {
+                    const val = snapAccounts[name]?.balance ?? 0;
+                    return `
+                        <div>
+                            <label class="block font-bold text-emerald-800 mb-1">🏦 ${esc(name)} 期初餘額</label>
+                            <input type="number" data-import-acc="${esc(name)}" value="${val}" required class="import-acc-input apple-input w-full font-extrabold text-emerald-700">
+                        </div>
+                    `;
+                }).join('');
+
+                if (!b.accounts && (b.accA !== undefined || b.accB !== undefined)) {
+                    document.getElementById('import-source-info').innerHTML +=
+                        `<br><span class="text-amber-700 font-bold">⚠️ 此為舊版快照（原 A: $${(b.accA || 0).toLocaleString()} / 原 B: $${(b.accB || 0).toLocaleString()}），請於下方手動填入各真實帳戶期初餘額。</span>`;
+                }
+
+                document.getElementById('import-new-cutoff').value = today;
+                document.getElementById('import-unopened-cards').value = Number(b.unopenedCards) || 0;
+                document.getElementById('import-unopened-price').value = Number(b.unopenedUnitCost) || d.avgUnitCost || 0;
+                document.getElementById('import-active-pts').value = Number(b.activeRemainPts) || 0;
+                document.getElementById('import-active-price').value = Number(b.activeUnitCost) || d.avgUnitCost || 0;
+
+                document.getElementById('import-snapshot-modal').classList.remove('hidden');
+            } catch (err) {
+                console.error('解析快照失敗:', err);
+                showToast('❌ 無法解析快照檔案，請確認檔案未損毀');
+            }
+        };
+        reader.readAsText(file, 'utf-8');
     }
 
     async function confirmImportSnapshot(e) {
@@ -1590,28 +1619,18 @@ create policy "Allow public access to ledger_records"
         const newCutoff = document.getElementById('import-new-cutoff').value;
         if (!newCutoff) return;
 
-        const targetA = parseInt(document.getElementById('import-acc-a').value) || 0;
-        const targetB = parseInt(document.getElementById('import-acc-b').value) || 0;
         const targetUnopened = parseInt(document.getElementById('import-unopened-cards').value) || 0;
-        const targetUnopenedPrice = parseInt(document.getElementById('import-unopened-price').value) || 2085;
+        const targetUnopenedPrice = parseInt(document.getElementById('import-unopened-price').value) || 0;
         const targetActivePts = parseInt(document.getElementById('import-active-pts').value) || 0;
-        const targetActivePrice = parseInt(document.getElementById('import-active-price').value) || 2080;
+        const targetActivePrice = parseInt(document.getElementById('import-active-price').value) || 0;
 
-        // 1. 先切換統計起算日為新週期日期
         cutoffDate = newCutoff;
         localStorage.setItem('studio_cutoff_date', cutoffDate);
         document.getElementById('CutoffDateInput').value = cutoffDate;
 
-        // 2. 先重抓新起算日當下的基底（通常為 0 或當日已發生的訂單/倉庫），再套用快照期初值
         await fetchAllCloudData(false);
         await fetchWarehouseStats(false);
         await fetchCostSummary(false);
-
-        const targetPts = (targetUnopened * POINTS_PER_CARD) + targetActivePts;
-        const diffA = targetA - currentCalculated.accA;
-        const diffB = targetB - currentCalculated.accB;
-        const diffUnopened = targetUnopened - currentCalculated.unopenedCards;
-        const diffPts = targetPts - currentCalculated.remainPts;
 
         const records = [];
         document.querySelectorAll('.import-acc-input').forEach(inp => {
@@ -1632,40 +1651,23 @@ create policy "Allow public access to ledger_records"
                 });
             }
         });
-        if (diffA !== 0) {
+
+        const d = getCardDefaults();
+        const ptsUnit = d.avgPtsPerCard || POINTS_PER_CARD;
+        const targetPts = (targetUnopened * ptsUnit) + targetActivePts;
+        const diffUnopened = targetUnopened - (currentCalculated.unopenedCards || 0);
+        const diffPts = targetPts - (currentCalculated.remainPts || 0);
+
+        if (diffPts !== 0 || diffUnopened !== 0) {
             records.push({
                 tx_date: newCutoff,
-                tx_type: diffA > 0 ? 'income' : 'withdraw_a',
-                account: 'A',
-                amount: Math.abs(diffA),
-                card_qty: 0,
-                points_added: 0,
-                operator: '盤點校正',
-                note: `📥 新週期期初匯入：帳戶A餘額 $${targetA.toLocaleString()}`
-            });
-        }
-        if (diffB !== 0) {
-            records.push({
-                tx_date: newCutoff,
-                tx_type: diffB > 0 ? 'adjust_b' : 'withdraw_b',
-                account: 'B',
-                amount: Math.abs(diffB),
-                card_qty: 0,
-                points_added: 0,
-                operator: '盤點校正',
-                note: `📥 新週期期初匯入：帳戶B餘額 $${targetB.toLocaleString()}`
-            });
-        }
-        if (diffPts !== 0 || diffUnopened !== 0 || targetUnopenedPrice !== currentCalculated.unopenedUnitCost || targetActivePrice !== currentCalculated.activeUnitCost) {
-            records.push({
-                tx_date: newCutoff,
-                tx_type: 'withdraw_b',
-                account: 'B',
+                tx_type: 'withdraw',
+                account: '庫存',
                 amount: 0,
                 card_qty: diffUnopened,
                 points_added: diffPts,
                 operator: '盤點校正',
-                note: `📥 新週期期初匯入：未開卡 ${targetUnopened}張(@$${targetUnopenedPrice}) + 剩餘 ${targetActivePts.toLocaleString()}點(@$${targetActivePrice}) [BATCH:${targetActivePts}@${targetActivePrice},${targetUnopened}@${targetUnopenedPrice}][CONSUMED:${completedOrdersStats.totalConsumedPoints}]`
+                note: `📥 新週期期初匯入：未開卡 ${targetUnopened}張(@$${targetUnopenedPrice}) + 剩餘 ${targetActivePts.toLocaleString()}點(@$${targetActivePrice})`
             });
         }
 
@@ -1681,6 +1683,11 @@ create policy "Allow public access to ledger_records"
         closeImportModal();
         await fetchAllCloudData(true);
         showToast(`✅ 已套用新週期基準（起算日 ${newCutoff}）！`);
+    }
+
+    function closeImportModal() {
+        document.getElementById('import-snapshot-modal').classList.add('hidden');
+        pendingImportedSnapshot = null;
     }
 
     async function handleTransactionSubmit(e) {
@@ -1740,7 +1747,7 @@ create policy "Allow public access to ledger_records"
             let extraToastMsg = '';
 
             if (tx_type === 'buy_cards' || tx_type === 'stock_out' || tx_type === 'boss_gift') {
-                const price = parseInt(document.getElementById('buy-card-price').value)|| getCardDefaults().avgUnitCost || 0;
+                const price = parseInt(document.getElementById('buy-card-price').value) || getCardDefaults().avgUnitCost || 0;
                 card_qty = parseInt(document.getElementById('buy-card-qty').value) || 0;
                 points_added = card_qty * getBuyCardPtsPerCard();
                 account = (tx_type === 'buy_cards') ? selectedAccount : '庫存';
@@ -1829,9 +1836,7 @@ create policy "Allow public access to ledger_records"
         }
     }
 
-    
-
-    // 動態從 N卡序號倉庫 計算目前卡點數與單張成本（不再寫死 2085 / 2080）
+    // 動態從 N卡序號倉庫 計算目前卡點數與單張成本（不再寫死單價）
     function getCardDefaults() {
         const est = (typeof costSummary !== 'undefined' && costSummary.estimation) ? costSummary.estimation : null;
         const unopenedCount = warehouseStats.connected ? warehouseStats.unopenedSelfCards : 0;
@@ -1849,11 +1854,18 @@ create policy "Allow public access to ledger_records"
         const txType = document.getElementById('tx-type')?.value;
         const priceEl = document.getElementById('buy-card-price');
         const ptsEl = document.getElementById('buy-card-pts');
-        if (priceEl && !priceEl.value && avgUnitCost > 0 && txType === 'buy_cards') {
+        let changed = false;
+
+        if (priceEl && !priceEl.value && avgUnitCost > 0 && (txType === 'buy_cards' || txType === 'stock_out')) {
             priceEl.value = avgUnitCost;
+            changed = true;
         }
         if (ptsEl && !ptsEl.value && avgPtsPerCard > 0 && txType !== 'boss_gift') {
             ptsEl.value = avgPtsPerCard;
+            changed = true;
+        }
+        if (changed && (txType === 'buy_cards' || txType === 'stock_out')) {
+            recalcCardPurchase();
         }
     }
 
@@ -1925,7 +1937,9 @@ create policy "Allow public access to ledger_records"
 
     function openOverrideModal(focusAcc = '') {
         const container = document.getElementById('override-accounts-container');
-        const names = Object.keys(currentCalculated.accounts || {});
+        const names = (currentCalculated.accountNames && currentCalculated.accountNames.length > 0)
+            ? currentCalculated.accountNames
+            : Object.keys(currentCalculated.accounts || {});
         if (container) {
             container.innerHTML = names.length > 0
                 ? names.map(name => {
@@ -2054,20 +2068,21 @@ create policy "Allow public access to ledger_records"
     }
 
     async function deleteRecord(id) {
-        await supabaseClient.from('ledger_records').delete().eq('id', id);
+        if (!confirm('確定要刪除這筆金流紀錄嗎？此動作無法復原。')) return;
+        const { error } = await supabaseClient.from('ledger_records').delete().eq('id', id);
+        if (error) {
+            console.error('刪除紀錄失敗:', error);
+            showToast(`⚠️ 雲端刪除失敗：${error.message}`);
+            return;
+        }
         const localBackup = JSON.parse(localStorage.getItem('studio_ledger_fallback') || '[]').filter(r => r.id !== id);
         localStorage.setItem('studio_ledger_fallback', JSON.stringify(localBackup));
-        fetchAllCloudData(true);
+        await fetchAllCloudData(true);
         showToast('🗑️ 已刪除該筆紀錄');
     }
 
     function openGasModal() { document.getElementById('gas-modal').classList.remove('hidden'); }
     function closeGasModal() { document.getElementById('gas-modal').classList.add('hidden'); }
-    function copyGasCode() {
-        const code = document.getElementById('gas-code-block').innerText;
-        navigator.clipboard.writeText(code);
-        showToast('✅ 已複製 doGet 程式碼！');
-    }
 
     function openSqlModal() { document.getElementById('sql-modal').classList.remove('hidden'); }
     function closeSqlModal() { document.getElementById('sql-modal').classList.add('hidden'); }
