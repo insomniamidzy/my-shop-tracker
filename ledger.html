@@ -254,17 +254,17 @@
 
             <div id="card-price-box" class="sm:col-span-2">
                 <label class="block text-xs font-bold text-purple-700 mb-1">序號成本 (元/張)</label>
-                <input type="number" id="buy-card-price" value="2085" min="1" oninput="recalcCardPurchase()" class="apple-input w-full font-bold text-purple-800 bg-purple-50">
+                <input type="number" id="buy-card-price" value="" placeholder="自動帶入最新成本" min="0" oninput="recalcCardPurchase()" class="apple-input w-full font-bold text-purple-800 bg-purple-50">
             </div>
 
             <div id="card-qty-box" class="sm:col-span-1">
                 <label id="qty-label" class="block text-xs font-bold text-purple-700 mb-1">購買張數</label>
-                <input type="number" id="buy-card-qty" value="14" min="1" oninput="recalcCardPurchase()" class="apple-input w-full font-bold text-purple-800 bg-purple-50">
+                <input type="number" id="buy-card-qty" value="1" min="1" oninput="recalcCardPurchase()" class="apple-input w-full font-bold text-purple-800 bg-purple-50">
             </div>
 
             <div id="card-pts-box" class="sm:col-span-2 hidden">
-                <label id="pts-label" class="block text-xs font-bold text-purple-700 mb-1">每張點數 (預設 10200)</label>
-                <input type="number" id="buy-card-pts" value="10200" min="1" step="1" oninput="recalcCardPurchase()" class="apple-input w-full font-bold text-purple-800 bg-purple-50">
+                <label id="pts-label" class="block text-xs font-bold text-purple-700 mb-1">每張點數 (自動帶入)</label>
+                <input type="number" id="buy-card-pts" value="" placeholder="自動帶入" min="1" step="1" oninput="recalcCardPurchase()" class="apple-input w-full font-bold text-purple-800 bg-purple-50">
             </div>
 
             <div class="sm:col-span-2" id="amount-col">
@@ -345,48 +345,75 @@
     </div>
 </div>
 
-<!-- Modal 1: 直接修改餘額與庫存 -->
-<div id="override-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl">
-        <div class="flex justify-between items-center border-b pb-3 mb-4">
-            <h3 class="text-base font-extrabold text-gray-900">✏️ 直接設定目前真實餘額 / 庫存</h3>
-            <button onclick="closeOverrideModal()" class="text-gray-400 hover:text-gray-700 font-bold">✕</button>
+<!-- Modal 1: 校正各帳戶真實餘額（庫存直接同步 N卡序號倉庫） -->
+<div id="override-modal" onclick="if (event.target === this) closeOverrideModal()" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <!-- 固定頂欄 -->
+        <div class="flex justify-between items-center border-b px-6 py-4 shrink-0">
+            <h3 class="text-base font-extrabold text-gray-900">✏️ 校正各帳戶真實餘額</h3>
+            <button type="button" onclick="closeOverrideModal()" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700 font-bold text-lg">✕</button>
         </div>
-        <form onsubmit="submitOverrideBalances(event)" class="space-y-4">
-            <div id="override-accounts-container" class="space-y-3"></div>
 
-            <div class="p-3.5 bg-purple-50/70 rounded-xl border border-purple-200 space-y-3">
-                <div class="text-xs font-extrabold text-purple-900">📦 點卡與剩餘點數分批成本盤點</div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-[11px] font-bold text-indigo-800 mb-1">🗃️ 未開卡張數 (10200點/張)</label>
-                        <input type="number" id="override-unopened-cards" value="14" required min="0" oninput="recalcOverrideTotalPts()" class="apple-input w-full font-extrabold text-base text-indigo-700">
+        <form onsubmit="submitOverrideBalances(event)" class="flex flex-col flex-1 min-h-0">
+            <!-- 可捲動內容區 -->
+            <div class="overflow-y-auto px-6 py-4 space-y-4 flex-1 min-h-0">
+                <div id="override-accounts-container" class="space-y-3"></div>
+
+                <!-- N卡庫存改為即時唯讀顯示（單一真實來源 = Google Sheet） -->
+                <div class="p-3.5 bg-purple-50/70 rounded-xl border border-purple-200 space-y-2 text-xs">
+                    <div class="flex justify-between items-center">
+                        <span class="font-extrabold text-purple-900">📦 N卡倉庫現況（直接讀取試算表）</span>
+                        <button type="button" onclick="refreshWarehouseInsideModal()" class="px-2 py-0.5 bg-purple-600 hover:bg-purple-700 text-white rounded text-[11px] font-bold">🔄 同步</button>
                     </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-indigo-800 mb-1">💵 未開卡單張成本 (元)</label>
-                        <input type="number" id="override-unopened-price" value="2085" required min="1" oninput="recalcOverrideTotalPts()" class="apple-input w-full font-extrabold text-base text-indigo-700">
+                    <div class="grid grid-cols-2 gap-2 text-[11px] text-gray-700">
+                        <div>未開卡：<strong id="wh-modal-unopened-cards" class="text-indigo-700">0 張</strong></div>
+                        <div>總點數：<strong id="wh-modal-unopened-pts" class="text-indigo-700">0 點</strong></div>
+                        <div>在庫成本：<strong id="wh-modal-stock-val" class="text-purple-800">$0</strong></div>
+                        <div>最新單價：<strong id="wh-modal-latest-rate" class="text-amber-700">--</strong></div>
+                    </div>
+                    <div class="text-[11px] text-purple-700 leading-relaxed">
+                        💡 卡張數、點數（H 欄）與成本（C 欄）皆以 Google Sheet「N卡序號倉庫」為準；若與現況不符，請直接改試算表後按「同步」，這裡不再寫死。
                     </div>
                 </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-[11px] font-bold text-emerald-800 mb-1">✨ 已開卡剩餘點數 (零頭)</label>
-                        <input type="number" id="override-active-pts" value="590" required oninput="recalcOverrideTotalPts()" class="apple-input w-full font-extrabold text-base text-emerald-700">
+
+                <!-- 選填：僅在真的需要手動覆寫本頁「參考點數」時才打開，預設不寫入假庫存列 -->
+                <details class="rounded-xl border border-gray-200 bg-gray-50/70 p-3 text-xs">
+                    <summary class="cursor-pointer font-bold text-gray-700 select-none">🛠️ 進階：手動微調本頁參考點數（通常不用開）</summary>
+                    <div class="mt-3 space-y-3">
+                        <label class="flex items-center gap-2 font-bold text-gray-700 cursor-pointer">
+                            <input type="checkbox" id="override-enable-pts-adjust" class="accent-purple-600">
+                            <span>儲存時一併寫入參考點數偏移（不影響試算表與庫存總金額）</span>
+                        </label>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-bold text-indigo-800 mb-1">未開卡張數</label>
+                                <input type="number" id="override-unopened-cards" min="0" oninput="recalcOverrideTotalPts()" placeholder="自動帶入" class="apple-input w-full font-bold text-indigo-700">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-indigo-800 mb-1">參考每張點數</label>
+                                <input type="number" id="override-pts-per-card" min="0" oninput="recalcOverrideTotalPts()" placeholder="自動帶入" class="apple-input w-full font-bold text-indigo-700">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-emerald-800 mb-1">已開卡剩餘點數</label>
+                                <input type="number" id="override-active-pts" oninput="recalcOverrideTotalPts()" placeholder="自動帶入" class="apple-input w-full font-bold text-emerald-700">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-emerald-800 mb-1">參考單張成本 (元)</label>
+                                <input type="number" id="override-unopened-price" min="0" oninput="recalcOverrideTotalPts()" placeholder="自動帶入" class="apple-input w-full font-bold text-emerald-700">
+                            </div>
+                        </div>
+                        <div class="text-[11px] text-purple-800 font-bold">
+                            預覽：<span id="override-total-pts-preview">--</span>
+                        </div>
+                        <input type="hidden" id="override-pts" value="0">
                     </div>
-                    <div>
-                        <label class="block text-[11px] font-bold text-emerald-800 mb-1">💵 該批卡原單張成本 (元)</label>
-                        <input type="number" id="override-active-price" value="2080" required min="1" oninput="recalcOverrideTotalPts()" class="apple-input w-full font-extrabold text-base text-emerald-700">
-                    </div>
-                </div>
-                <div class="flex justify-between items-center pt-2 border-t border-purple-200/60 text-xs">
-                    <span class="text-purple-700 font-bold">合計總庫存與精準估值：</span>
-                    <strong id="override-total-pts-preview" class="text-purple-900 font-extrabold text-sm">143,390 點 (估值 $29,310)</strong>
-                </div>
-                <input type="hidden" id="override-pts" value="143390">
+                </details>
             </div>
 
-            <div class="flex justify-end gap-2 pt-2">
-                <button type="button" onclick="closeOverrideModal()" class="px-4 py-2 bg-gray-100 rounded-lg text-xs font-bold text-gray-600">取消</button>
-                <button type="submit" class="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold">✅ 儲存更新</button>
+            <!-- 固定底欄 -->
+            <div class="border-t bg-gray-50 px-6 py-3 flex justify-end gap-2 shrink-0">
+                <button type="button" onclick="closeOverrideModal()" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg text-xs font-bold text-gray-700">取消</button>
+                <button type="submit" class="px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold">✅ 儲存帳戶餘額</button>
             </div>
         </form>
     </div>
@@ -668,6 +695,7 @@ create policy "Allow public access to ledger_records"
             };
 
             renderCostSummaryPanel();
+            syncBuyFormDefaultsFromSheet();
             renderAll();
             if (showNotification) showToast(`✅ 已同步 ${data.since} 起的存貨/銷貨成本與估算基準！`);
         } catch (err) {
@@ -704,9 +732,9 @@ create policy "Allow public access to ledger_records"
         totalCash: 0,
         accounts: {},
         unopenedCards: 0,
-        unopenedUnitCost: 2085,
+        unopenedUnitCost: 0,
         activeRemainPts: 0,
-        activeUnitCost: 2080,
+        activeUnitCost: 0,
         remainPts: 0,
         invVal: 0
     };
@@ -854,6 +882,7 @@ create policy "Allow public access to ledger_records"
                     stockoutCards: data.stockoutCards || []
                 };
                 if (showNotification) showToast('✅ 已同步 N卡倉庫最新「未開卡」與「已開自用卡」張數！');
+                syncBuyFormDefaultsFromSheet();
                 renderAll();
                 autoSyncStockOuts();
                 return;
@@ -959,7 +988,6 @@ create policy "Allow public access to ledger_records"
             const nowStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             document.getElementById('sync-status-text').textContent = `最後同步：${nowStr}`;
             ledgerRecordsLoaded = true;
-            refreshDynamicAccounts(ordersData, cloudLedgerRecords);
             if (forceRender || !isHoveringDetailScroll) {
                 renderAll();
             }
@@ -1090,10 +1118,12 @@ create policy "Allow public access to ledger_records"
         // 2. 彙總金流紀錄（相容新版單帳戶/互轉 & 舊版 A/B 紀錄）
         let totalAddedPoints = 0, totalBoughtCards = 0;
         let manualUnopenedAdjust = 0, totalStockOutPts = 0, totalBossGiftPts = 0;
+        let manualPtsAdjust = 0;
         let latestUnopenedUnitCost = 2085, latestActiveUnitCost = 2080;
 
         const sortedRecords = [...cloudLedgerRecords].reverse();
         sortedRecords.forEach(r => {
+            let manualPtsAdjust = 0;
             const amt = parseInt(r.amount) || 0;
             const pts = parseInt(r.points_added) || 0;
             const cards = parseInt(r.card_qty) || 0;
@@ -1121,8 +1151,11 @@ create policy "Allow public access to ledger_records"
                 const fallback = r.tx_type === 'withdraw_b' ? 'B' : 'A';
                 ensureAcc(resolveAccountName(r.account, fallback)).withdraw += amt;
                 totalAddedPoints += pts;
-                if (r.operator === '盤點校正' && r.note && r.note.includes('未開卡')) {
-                    manualUnopenedAdjust += cards;
+                if (r.operator === '盤點校正') {
+                    manualPtsAdjust += pts;
+                    if (r.note && r.note.includes('未開卡')) {
+                        manualUnopenedAdjust += cards;
+                    }
                 }
             } else if (r.tx_type === 'stock_out') {
                 if (pts < 0) totalStockOutPts += -pts;
@@ -1161,11 +1194,13 @@ create policy "Allow public access to ledger_records"
             openedCards = warehouseStats.openedSelfCards;
             openedPtsDisplay = warehouseStats.openedPtsTotal > 0 ? warehouseStats.openedPtsTotal : (openedCards * POINTS_PER_CARD);
         }
+        const d = getCardDefaults();
+        const ptsUnit = d.avgPtsPerCard || POINTS_PER_CARD;
         const unopenedPts = (warehouseStats.connected && warehouseStats.unopenedPtsTotal > 0 && manualUnopenedAdjust === 0)
             ? warehouseStats.unopenedPtsTotal
-            : (unopenedCards * POINTS_PER_CARD);
+            : (unopenedCards * ptsUnit);
         const totalPoolPts = warehouseStats.connected
-            ? (unopenedPts + openedPtsDisplay) + totalAddedPoints - (totalBoughtCards * POINTS_PER_CARD) - totalBossGiftPts
+            ? (unopenedPts + openedPtsDisplay) + manualPtsAdjust - totalBossGiftPts
             : totalAddedPoints - totalStockOutPts - totalBossGiftPts;
         const totalRemainPoints = totalPoolPts - consumedPts;
         const activeRemainPts = totalRemainPoints - unopenedPts;
@@ -1705,7 +1740,7 @@ create policy "Allow public access to ledger_records"
             let extraToastMsg = '';
 
             if (tx_type === 'buy_cards' || tx_type === 'stock_out' || tx_type === 'boss_gift') {
-                const price = parseInt(document.getElementById('buy-card-price').value) || 2080;
+                const price = parseInt(document.getElementById('buy-card-price').value)|| getCardDefaults().avgUnitCost || 0;
                 card_qty = parseInt(document.getElementById('buy-card-qty').value) || 0;
                 points_added = card_qty * getBuyCardPtsPerCard();
                 account = (tx_type === 'buy_cards') ? selectedAccount : '庫存';
@@ -1794,115 +1829,228 @@ create policy "Allow public access to ledger_records"
         }
     }
 
+    
+
+    // 動態從 N卡序號倉庫 計算目前卡點數與單張成本（不再寫死 2085 / 2080）
+    function getCardDefaults() {
+        const est = (typeof costSummary !== 'undefined' && costSummary.estimation) ? costSummary.estimation : null;
+        const unopenedCount = warehouseStats.connected ? warehouseStats.unopenedSelfCards : 0;
+        const avgUnitCost = (warehouseStats.connected && unopenedCount > 0 && warehouseStats.unopenedCostTotal > 0)
+            ? Math.round(warehouseStats.unopenedCostTotal / unopenedCount)
+            : (est && est.costTwd > 0 ? Math.round(est.costTwd) : 0);
+        const avgPtsPerCard = (warehouseStats.connected && unopenedCount > 0 && warehouseStats.unopenedPtsTotal > 0)
+            ? Math.round(warehouseStats.unopenedPtsTotal / unopenedCount)
+            : (est && est.totalPoints > 0 ? Math.round(est.totalPoints) : 0);
+        return { avgUnitCost, avgPtsPerCard, est };
+    }
+
+    function syncBuyFormDefaultsFromSheet() {
+        const { avgUnitCost, avgPtsPerCard } = getCardDefaults();
+        const txType = document.getElementById('tx-type')?.value;
+        const priceEl = document.getElementById('buy-card-price');
+        const ptsEl = document.getElementById('buy-card-pts');
+        if (priceEl && !priceEl.value && avgUnitCost > 0 && txType === 'buy_cards') {
+            priceEl.value = avgUnitCost;
+        }
+        if (ptsEl && !ptsEl.value && avgPtsPerCard > 0 && txType !== 'boss_gift') {
+            ptsEl.value = avgPtsPerCard;
+        }
+    }
+
+    function getBuyCardPtsPerCard() {
+        const raw = parseInt(document.getElementById('buy-card-pts')?.value) || 0;
+        return raw > 0 ? raw : (getCardDefaults().avgPtsPerCard || POINTS_PER_CARD);
+    }
+
+    function recalcCardPurchase() {
+        const d = getCardDefaults();
+        const rawPrice = parseInt(document.getElementById('buy-card-price').value) || 0;
+        const price = rawPrice > 0 ? rawPrice : d.avgUnitCost;
+        const qty = parseInt(document.getElementById('buy-card-qty').value) || 0;
+        const ptsPerCard = getBuyCardPtsPerCard();
+        const txType = document.getElementById('tx-type').value;
+
+        if (txType === 'boss_gift') {
+            const estVal = (d.avgPtsPerCard > 0 && d.avgUnitCost > 0)
+                ? Math.round(qty * ptsPerCard / d.avgPtsPerCard * d.avgUnitCost)
+                : 0;
+            document.getElementById('tx-amount').value = estVal;
+            document.getElementById('tx-note').value = `老闆贈送 ${qty} 份 (每份 ${ptsPerCard.toLocaleString()} 點，共 ${(qty * ptsPerCard).toLocaleString()} 點) — 只扣庫存價值，不掛訂單`;
+            return;
+        }
+        document.getElementById('tx-amount').value = price * qty;
+        const isStockOut = txType === 'stock_out';
+        document.getElementById('tx-note').value = isStockOut
+            ? `代抽/下游轉出 ${qty} 張 N卡 ($${price}/張・每張 ${ptsPerCard.toLocaleString()} 點)`
+            : `老闆進貨 ${qty} 張 N卡 ($${price}/張・每張 ${ptsPerCard.toLocaleString()} 點，共 ${(qty * ptsPerCard).toLocaleString()} 點)`;
+    }
+
+    function updateModalWarehousePreview() {
+        const d = getCardDefaults();
+        const acc = (typeof costSummary !== 'undefined' && costSummary.accounting) ? costSummary.accounting : null;
+        const unopenedCards = warehouseStats.connected ? warehouseStats.unopenedSelfCards : 0;
+        const unopenedPts = warehouseStats.connected ? warehouseStats.unopenedPtsTotal : 0;
+        const stockVal = acc ? acc.currentStockValue : (warehouseStats.connected ? Math.round(warehouseStats.unopenedCostTotal) : 0);
+
+        const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        setText('wh-modal-unopened-cards', `${unopenedCards} 張`);
+        setText('wh-modal-unopened-pts', `${unopenedPts.toLocaleString()} 點`);
+        setText('wh-modal-stock-val', `$${stockVal.toLocaleString()}`);
+        setText('wh-modal-latest-rate', d.est ? `$${d.est.costTwd.toLocaleString()} / ${d.est.totalPoints.toLocaleString()}點` : '尚無基準');
+    }
+
+    async function refreshWarehouseInsideModal() {
+        await fetchWarehouseStats(true);
+        if (typeof fetchCostSummary === 'function') await fetchCostSummary(false);
+        updateModalWarehousePreview();
+    }
+
     function recalcOverrideTotalPts() {
-        const unopened = parseInt(document.getElementById('override-unopened-cards').value) || 0;
-        const unopenedPrice = parseInt(document.getElementById('override-unopened-price').value) || 2085;
-        const activePts = parseInt(document.getElementById('override-active-pts').value) || 0;
-        const activePrice = parseInt(document.getElementById('override-active-price').value) || 2080;
+        const d = getCardDefaults();
+        const unopened = parseInt(document.getElementById('override-unopened-cards')?.value) || 0;
+        const ptsPerCard = parseInt(document.getElementById('override-pts-per-card')?.value) || d.avgPtsPerCard || 0;
+        const activePts = parseInt(document.getElementById('override-active-pts')?.value) || 0;
+        const unitCost = parseInt(document.getElementById('override-unopened-price')?.value) || d.avgUnitCost || 0;
 
-        const totalPts = (unopened * POINTS_PER_CARD) + activePts;
-        const unopenedVal = unopened * unopenedPrice;
-        const activeVal = Math.round(activePts * (activePrice / POINTS_PER_CARD));
-        const val = unopenedVal + activeVal;
+        const totalPts = (unopened * ptsPerCard) + activePts;
+        const estVal = ptsPerCard > 0
+            ? (unopened * unitCost) + Math.round(activePts * (unitCost / ptsPerCard))
+            : unopened * unitCost;
 
-        document.getElementById('override-pts').value = totalPts;
-        document.getElementById('override-total-pts-preview').textContent =
-            `${totalPts.toLocaleString()} 點 (估值 $${val.toLocaleString()} = 未開$${unopenedVal.toLocaleString()} + 剩點$${activeVal.toLocaleString()})`;
+        const hiddenPts = document.getElementById('override-pts');
+        if (hiddenPts) hiddenPts.value = totalPts;
+        const preview = document.getElementById('override-total-pts-preview');
+        if (preview) preview.textContent = `${totalPts.toLocaleString()} 點（參考估值約 $${estVal.toLocaleString()}）`;
     }
 
     function openOverrideModal(focusAcc = '') {
         const container = document.getElementById('override-accounts-container');
         const names = Object.keys(currentCalculated.accounts || {});
-        container.innerHTML = names.map(name => {
-            const bal = currentCalculated.accounts[name]?.balance || 0;
-            const isFocus = focusAcc && focusAcc === name;
-            return `
-                <div>
-                    <label class="block text-xs font-bold ${isFocus ? 'text-sky-700' : 'text-gray-700'} mb-1">🏦 ${esc(name)} 目前真實餘額 (TWD)</label>
-                    <input type="number" data-override-acc="${esc(name)}" value="${bal}" required class="override-acc-input apple-input w-full font-extrabold text-lg ${isFocus ? 'border-sky-500 ring-2 ring-sky-100 text-sky-800' : 'text-gray-800'}">
-                </div>
-            `;
-        }).join('');
+        if (container) {
+            container.innerHTML = names.length > 0
+                ? names.map(name => {
+                    const bal = currentCalculated.accounts[name]?.balance || 0;
+                    const isFocus = focusAcc && focusAcc === name;
+                    return `
+                        <div>
+                            <label class="block text-xs font-bold ${isFocus ? 'text-sky-700' : 'text-gray-700'} mb-1">🏦 ${esc(name)} 目前真實餘額 (TWD)</label>
+                            <input type="number" data-override-acc="${esc(name)}" value="${bal}" required class="override-acc-input apple-input w-full font-extrabold text-lg ${isFocus ? 'border-sky-500 ring-2 ring-sky-100 text-sky-800' : 'text-gray-800'}">
+                        </div>
+                    `;
+                }).join('')
+                : '<div class="text-xs text-gray-500">目前尚無可校正的帳戶，請確認 Supabase system_stats.receiving_accounts 是否已載入。</div>';
+        }
 
-        document.getElementById('override-unopened-cards').value = currentCalculated.unopenedCards;
-        document.getElementById('override-unopened-price').value = currentCalculated.unopenedUnitCost || 2085;
-        document.getElementById('override-active-pts').value = currentCalculated.activeRemainPts;
-        document.getElementById('override-active-price').value = currentCalculated.activeUnitCost || 2080;
+        const d = getCardDefaults();
+        const chk = document.getElementById('override-enable-pts-adjust');
+        if (chk) chk.checked = false;
+
+        const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+        setVal('override-unopened-cards', currentCalculated.unopenedCards || 0);
+        setVal('override-pts-per-card', d.avgPtsPerCard || '');
+        setVal('override-active-pts', currentCalculated.activeRemainPts || 0);
+        setVal('override-unopened-price', d.avgUnitCost || '');
+
+        updateModalWarehousePreview();
         recalcOverrideTotalPts();
         document.getElementById('override-modal').classList.remove('hidden');
     }
 
+    function closeOverrideModal() {
+        const modal = document.getElementById('override-modal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    // 支援按 Esc 關閉任一彈窗
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        ['override-modal', 'import-snapshot-modal', 'gas-modal', 'sql-modal'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
+        });
+    });
+
     async function submitOverrideBalances(e) {
         e.preventDefault();
         if (!ordersStatsLoaded) {
-            showToast('⚠️ 訂單統計還沒載入完成，請稍候再盤點！');
-            closeOverrideModal();
+            showToast('⚠️ 訂單統計還沒載入完成，請稍候再校正！');
             return;
         }
-        const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
-        const adjustDate = today >= cutoffDate ? today : cutoffDate;
-        const records = [];
+        try {
+            const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+            const adjustDate = today >= cutoffDate ? today : cutoffDate;
+            const records = [];
 
-        document.querySelectorAll('.override-acc-input').forEach(inp => {
-            const acc = inp.dataset.overrideAcc;
-            const target = parseInt(inp.value) || 0;
-            const current = currentCalculated.accounts[acc]?.balance || 0;
-            const diff = target - current;
-            if (diff !== 0) {
-                records.push({
-                    tx_date: adjustDate,
-                    tx_type: diff > 0 ? 'income' : 'withdraw',
-                    account: acc,
-                    amount: Math.abs(diff),
-                    card_qty: 0,
-                    points_added: 0,
-                    operator: '盤點校正',
-                    note: `🎯 手動設定【${acc}】餘額為 $${target.toLocaleString()}`
-                });
-            }
-        });
-
-        const targetUnopened = parseInt(document.getElementById('override-unopened-cards').value) || 0;
-        const targetUnopenedPrice = parseInt(document.getElementById('override-unopened-price').value) || 2085;
-        const targetActivePts = parseInt(document.getElementById('override-active-pts').value) || 0;
-        const targetActivePrice = parseInt(document.getElementById('override-active-price').value) || 2080;
-        const targetPts = (targetUnopened * POINTS_PER_CARD) + targetActivePts;
-        const diffUnopened = targetUnopened - currentCalculated.unopenedCards;
-        const diffPts = targetPts - currentCalculated.remainPts;
-
-        if (diffPts !== 0 || diffUnopened !== 0) {
-            records.push({
-                tx_date: adjustDate,
-                tx_type: 'withdraw',
-                account: '庫存',
-                amount: 0,
-                card_qty: diffUnopened,
-                points_added: diffPts,
-                operator: '盤點校正',
-                note: `🎯 盤點設定：未開卡 ${targetUnopened}張(@$${targetUnopenedPrice}) + 剩餘 ${targetActivePts.toLocaleString()}點(@$${targetActivePrice})`
+            document.querySelectorAll('.override-acc-input').forEach(inp => {
+                const acc = inp.dataset.overrideAcc;
+                const target = parseInt(inp.value) || 0;
+                const current = currentCalculated.accounts[acc]?.balance || 0;
+                const diff = target - current;
+                if (diff !== 0) {
+                    records.push({
+                        tx_date: adjustDate,
+                        tx_type: diff > 0 ? 'income' : 'withdraw',
+                        account: acc,
+                        amount: Math.abs(diff),
+                        card_qty: 0,
+                        points_added: 0,
+                        operator: '盤點校正',
+                        note: `🎯 手動校正【${acc}】餘額為 $${target.toLocaleString()}`
+                    });
+                }
             });
-        }
 
-        if (records.length > 0) {
-            const { error } = await supabaseClient.from('ledger_records').insert(records);
-            if (error) {
-                const localBackup = JSON.parse(localStorage.getItem('studio_ledger_fallback') || '[]');
-                records.forEach((r, idx) => { r.id = Date.now() + idx; localBackup.unshift(r); });
-                localStorage.setItem('studio_ledger_fallback', JSON.stringify(localBackup));
+            // 只有明確勾選進階選項時，才寫入參考點數偏移
+            if (document.getElementById('override-enable-pts-adjust')?.checked) {
+                const d = getCardDefaults();
+                const targetUnopened = parseInt(document.getElementById('override-unopened-cards').value) || 0;
+                const ptsPerCard = parseInt(document.getElementById('override-pts-per-card').value) || d.avgPtsPerCard || 0;
+                const targetActivePts = parseInt(document.getElementById('override-active-pts').value) || 0;
+                const targetUnitCost = parseInt(document.getElementById('override-unopened-price').value) || d.avgUnitCost || 0;
+                const targetPts = (targetUnopened * ptsPerCard) + targetActivePts;
+                const diffUnopened = targetUnopened - (currentCalculated.unopenedCards || 0);
+                const diffPts = targetPts - (currentCalculated.remainPts || 0);
+
+                if (diffPts !== 0 || diffUnopened !== 0) {
+                    records.push({
+                        tx_date: adjustDate,
+                        tx_type: 'withdraw',
+                        account: '庫存',
+                        amount: 0,
+                        card_qty: diffUnopened,
+                        points_added: diffPts,
+                        operator: '盤點校正',
+                        note: `🎯 參考點數偏移：未開卡 ${targetUnopened}張(@${ptsPerCard}點/$${targetUnitCost}) + 剩餘 ${targetActivePts.toLocaleString()}點`
+                    });
+                }
             }
+
+            if (records.length > 0) {
+                const { error } = await supabaseClient.from('ledger_records').insert(records);
+                if (error) {
+                    const localBackup = JSON.parse(localStorage.getItem('studio_ledger_fallback') || '[]');
+                    records.forEach((r, idx) => { r.id = Date.now() + idx; localBackup.unshift(r); });
+                    localStorage.setItem('studio_ledger_fallback', JSON.stringify(localBackup));
+                    showToast('⚠️ 雲端寫入失敗，已暫存於本機');
+                } else {
+                    showToast(`✅ 已儲存 ${records.length} 筆校正紀錄！`);
+                }
+            } else {
+                showToast('ℹ️ 金額沒有變動，無需寫入紀錄');
+            }
+
+            closeOverrideModal();
+            await fetchAllCloudData(true);
+        } catch (err) {
+            console.error('校正儲存失敗:', err);
+            showToast(`❌ 校正失敗：${err.message || err}`);
         }
-        closeOverrideModal();
-        await fetchAllCloudData(true);
-        showToast('✅ 已更新各帳戶真實餘額！');
     }
 
-    async function resetAllToZero() {
+    function resetAllToZero() {
         openOverrideModal();
-        document.querySelectorAll('.override-acc-input').forEach(inp => inp.value = 0);
-        document.getElementById('override-unopened-cards').value = 0;
-        document.getElementById('override-active-pts').value = 0;
-        recalcOverrideTotalPts();
-        await submitOverrideBalances(new Event('submit'));
+        document.querySelectorAll('.override-acc-input').forEach(inp => { inp.value = 0; });
+        showToast('已先將各帳戶預填為 $0，確認無誤後按「儲存帳戶餘額」（取消則不會變動）');
     }
 
     async function deleteRecord(id) {
